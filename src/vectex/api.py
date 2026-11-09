@@ -525,6 +525,10 @@ def _cache_key(item: _Resolved, *, cached: bool) -> str:
         "converter": item.converter.name,
         "converter_args": list(item.converter_args),
         "engine": item.compiler.name,
+        # Where a tool lives belongs to its identity, not to the output, so
+        # overrides enter only the cache key. The id namespace keeps the field,
+        # empty, so that ids rendered without overrides are those of 0.4.
+        "executable_overrides": dict(item.overrides) if cached else {},
         "id_prefix": item.id_prefix,
         "extra_packages": list(item.extra_packages),
         "preamble": item.preamble_input,
@@ -539,9 +543,6 @@ def _cache_key(item: _Resolved, *, cached: bool) -> str:
     if cached:
         # A record compiled by one installation must not be served after that
         # installation changes, so the tools identify themselves in the key.
-        # Where a tool lives is part of that identity, not of the output, so
-        # overrides stay out of the id namespace a key without it derives.
-        fields["executable_overrides"] = dict(item.overrides)
         fields["toolchain"] = [
             _component_identity(component, item.overrides)
             for component in (item.compiler, item.converter)

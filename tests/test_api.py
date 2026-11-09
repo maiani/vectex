@@ -215,6 +215,15 @@ def test_a_blank_source_is_named(simple_svg: bytes) -> None:
         vectex.render_many("x", **options)
 
 
+def test_default_ids_are_stable_across_releases(simple_svg: bytes) -> None:
+    # Committed figures should diff only when their content changes. This is
+    # the id VecTeX 0.4.1 gave the same render; changing it churns every id.
+    fragment = vectex.render(
+        "$x$", engine=FakeCompiler(), converter=FakeConverter(simple_svg)
+    )
+    assert fragment.to_lxml().get("id") == "vx87add55942ab-root"
+
+
 def test_executable_overrides_do_not_change_ids(simple_svg: bytes) -> None:
     # Where a tool lives says nothing about what it draws: a CI machine with
     # overrides and a laptop without them must produce the same bytes.
