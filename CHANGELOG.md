@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `EmptyRenderWarning` reports normalized SVGs with no graphical elements
+  outside definitions, including cached renders. It flags shading-only drawings
+  dropped by dvisvgm; callers can promote it to an error or suppress it for
+  intentionally blank content. It does not detect partial rendering loss.
+- Custom compiler and converter objects can use the disk cache by providing
+  `identity() -> str`, a stable, nonempty implementation/configuration identity.
+  Invalid or missing identities are rejected before compilation when caching
+  is enabled; uncached custom components need no new methods.
+
+### Fixed
+
+- Adjacent `\[...\]` and `$$...$$` display blocks now form a cropped stack of
+  centered rows instead of being rewritten as one malformed formula. Mixed
+  delimiters, comments, and nested math environments are supported.
+- Enabling the disk cache no longer changes SVG IDs or serialized output.
+  Tool identity still invalidates cache records without entering the output
+  namespace. Older records are recompiled once.
+- A trailing TeX `%` comment no longer consumes the measurement wrapper's
+  closing brace. Comment contents no longer confuse inline/display detection,
+  and a leading comment no longer prevents environment cropping.
+- Referenced nested SVG definitions retain dependencies used by their enclosing
+  group, such as gradient fills.
+- Empty ID prefixes raise `ConfigurationError` instead of producing random
+  IDs. Non-finite viewport dimensions and overflowing scaled geometry are
+  rejected instead of producing invalid SVG.
+
+### Security
+
+- Reject CSS escapes and comments in styles and resource-bearing presentation
+  attributes, and reject `xml:base`, which can redirect local references.
+- Validate unresolved references even in unused definitions before pruning.
+
 ## [0.4.1] - 2026-10-16
 
 ### Fixed

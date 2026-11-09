@@ -68,6 +68,8 @@ TeX input is always a literal document body, the convention TexText uses:
 `$...$` marks inline mathematics, `\[...\]` display mathematics, and everything
 else is prose. Complete environments such as `align*` work directly. `amsmath`
 is loaded by default, so `\text{...}` works in math.
+Adjacent displays such as `r"\[E_0=-\Delta/2\]\[E_1=\Delta/2\]"` form one
+cropped stack of centered rows; use `render_many()` for separate fragments.
 
 The default template is a zero-border `standalone` page cropped to each
 fragment. `extra_packages=("bm",)` adds `\usepackage` lines; a nonempty
@@ -123,8 +125,12 @@ arrow = vectex.render(
 labels in one compilation. The
 [rendering guide](https://github.com/maiani/vectex/blob/v0.4.1/docs/rendering.md#tikz-pictures) records one converter
 limitation: `dvisvgm` does not translate PDF shadings, so `\shade` and
-`ball color` yield a correctly sized fragment with nothing painted in it. Flat
-fills, patterns, opacity, and `pgfplots` convert normally.
+`ball color` can yield a correctly sized fragment with nothing painted in it.
+VecTeX emits `EmptyRenderWarning` for SVGs without graphical elements outside
+definitions, including cached results. This detects wholly empty output, not
+partially missing shading. Flat fills, patterns, opacity, and `pgfplots` convert
+normally. Use `warnings.simplefilter("error", vectex.EmptyRenderWarning)` to
+treat the warning as a build failure.
 
 ## Embedding and adapters
 
@@ -222,12 +228,16 @@ own preamble or engine forms its own group. Fragments come back in input order.
 
 The persistent cache is enabled with `cache_dir=` or `VECTEX_CACHE_DIR`. Entries
 are keyed by every output-driving option and by the identity of the installed
-tools (resolved path and reported version for built-in components, or a
-component's own `identity()`), so records are not reused across a TeX or
+tools (resolved path and reported version for built-in components), so records
+are not reused across a TeX or
 `dvisvgm` upgrade. Entries are checksummed and written atomically, and corrupt
 ones are treated as misses. `refresh=True` recompiles one record, and
 `vectex.clear_cache(directory)` removes only Vectex's records and returns how
-many it removed.
+many it removed. Custom component objects support caching through an optional
+`identity()` method returning a nonempty string that identifies their
+implementation, version, and output-affecting configuration. Both components
+must be named built-ins or provide this method. Enabling caching or refreshing
+a record does not change SVG IDs or serialization.
 
 ## Fragment guarantees
 

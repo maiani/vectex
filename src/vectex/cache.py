@@ -21,9 +21,9 @@ def cache_root(cache_dir: str | os.PathLike[str] | None) -> Path | None:
 
 
 # Bump when the same options start producing a different fragment, so records
-# written by an older VecTeX are misses rather than served.  2: batched labels
-# without depth placed correctly, and TeX's default black as currentColor.
-_VERSION = 2
+# written by an older VecTeX are misses rather than served.  4: tight framing for
+# display sequences, following cache-independent IDs and comment-safe framing.
+_VERSION = 4
 
 
 def load(root: Path, key: str) -> VectexFragment | None:

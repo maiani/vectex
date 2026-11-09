@@ -35,7 +35,11 @@ class ConversionResult:
 
 @runtime_checkable
 class Converter(Protocol):
-    """Extensible intermediate-to-SVG converter interface."""
+    """Extensible intermediate-to-SVG converter interface.
+
+    Custom objects may additionally provide ``identity() -> str`` to enable
+    disk caching. The identity must cover their implementation and configuration.
+    """
 
     @property
     def name(self) -> str: ...

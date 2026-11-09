@@ -16,7 +16,7 @@ from vectex import (
     MissingExecutableError,
     TeXCompiler,
 )
-from vectex.compiler import _is_box_compatible_body, _tex_document_many
+from vectex.compiler import _display_bodies, _is_box_compatible_body, _tex_document_many
 from vectex.process import find_executable, run_process
 
 
@@ -145,6 +145,35 @@ def test_outer_display_delimiters_use_tight_equivalent_framing(
 
 
 @pytest.mark.parametrize(
+    "source, bodies",
+    [
+        (r"\[a\]\[b\]", ("a", "b")),
+        ("$$a$$$$b$$", ("a", "b")),
+        (r"\[a\] $$b$$", ("a", "b")),
+        ("% leading\n\\[a% \\]\n\\]% between\n\\[b\\]% end", ("a% \\]\n", "b")),
+        (r"\[\text{\]}\]\[b\]", (r"\text{\]}", "b")),
+        (r"\[\text{\%}\]\[b\]", (r"\text{\%}", "b")),
+    ],
+)
+def test_display_blocks_are_parsed_without_eating_adjacent_delimiters(
+    source, bodies
+) -> None:
+    assert _display_bodies(source) == bodies
+    document = _tex_document_many((source,), "")
+    assert r"\halign" in document
+    assert r"\vectexmeasure{0}" not in document
+    for body in bodies:
+        assert rf"\(\displaystyle {body}\)" in document
+
+
+@pytest.mark.parametrize(
+    "source", [r"\[x\] text \[y\]", r"\[x", r"\[x$$", r"\[x}\]", "plain"]
+)
+def test_non_display_sequences_are_left_to_tex(source) -> None:
+    assert _display_bodies(source) is None
+
+
+@pytest.mark.parametrize(
     "source",
     [
         "\\begin{align*}a&=b\\end{align*}\n",
@@ -166,6 +195,20 @@ def test_surrounding_whitespace_never_reaches_the_tight_paragraph(source: str) -
 def test_trailing_whitespace_does_not_change_a_measured_box() -> None:
     """Trailing whitespace widened a measured box by one space."""
     assert _tex_document_many(("$x$",), "") == _tex_document_many(("$x$\n",), "")
+
+
+@pytest.mark.parametrize("ending", ["", "\n", "\r\n"])
+def test_trailing_comment_cannot_swallow_the_measurement_brace(ending: str) -> None:
+    document = _tex_document_many((f"$x$% comment{ending}",), "")
+    assert "\\vectexmeasure{0}{$x$% comment\n}" in document
+
+
+def test_comment_delimiters_do_not_change_body_classification() -> None:
+    assert _is_box_compatible_body("$x$% \\[ $$ \\begin{align*}\n")
+    assert _is_box_compatible_body("$x$\n% a comment-only line\n$y$")
+    assert not _is_box_compatible_body("% $\n\\begin{align*}x&=y\\end{align*}")
+    document = _tex_document_many((r"50\%",), "")
+    assert r"\vectexmeasure{0}{50\%}" in document
 
 
 def test_vertical_prose_does_not_use_a_zero_width_paragraph() -> None:

@@ -9,6 +9,10 @@ class VectexError(Exception):
     """Base class for all expected VecTeX failures."""
 
 
+class EmptyRenderWarning(UserWarning):
+    """A normalized fragment contains no graphical elements to render."""
+
+
 class ConfigurationError(VectexError, ValueError):
     """A render option or component configuration is invalid."""
 

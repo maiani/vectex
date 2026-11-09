@@ -112,6 +112,19 @@ aligned = vectex.render(r"\[\begin{aligned}a &= b \\ c &= d\end{aligned}\]")
 equations = vectex.render(r"\begin{align*}a &= b \\ c &= d\end{align*}")
 ```
 
+TeX comments are preserved in the editable source, including a trailing `%`
+comment. Comment contents do not determine whether the body is measured as
+inline mathematics or cropped as an environment.
+
+Adjacent display blocks such as `\[a\]\[b\]` render as one cropped stack.
+Each row uses display-style mathematics and is centered within the widest row;
+the gap between row boxes is the document's `\abovedisplayskip`. Both `\[...\]`
+and `$$...$$` work, including mixed sequences and intervening comments. A single
+display retains its existing framing. Display stacks have no measured baseline.
+Use `align*` for alignment points, or `render_many()` for separate fragments.
+This framing applies to a whole sequence of display blocks; bodies that mix
+prose and displays are passed through to TeX.
+
 By default, TeX uses a zero-border `standalone` document cropped to the content
 and loads `amsmath`. A nonempty `preamble` replaces the entire default and must
 contain `\documentclass`; `preamble=r"\documentclass{article}"` therefore
@@ -159,10 +172,27 @@ working fails the suite rather than rotting in the repository.
 ### Shadings are not converted
 
 `dvisvgm` does not translate PDF shadings in its native PDF mode, so
-`\shade`, `ball color`, and gradient fills produce a correctly sized fragment
-containing no painted geometry, without raising an error. Use flat fills, or
+`\shade`, `ball color`, and gradient fills can produce a correctly sized fragment
+containing no painted geometry. Use flat fills, or
 build the gradient in the destination document. Ordinary `\fill` colours,
 patterns, opacity, and `pgfplots` axes convert normally.
+
+VecTeX emits `EmptyRenderWarning` when the normalized SVG contains no graphical
+elements outside definitions, including on cache hits. The fragment is still
+returned, since intentionally blank TeX is valid. To make this a failure in a
+figure build:
+
+```python
+import warnings
+import vectex
+
+warnings.simplefilter("error", vectex.EmptyRenderWarning)
+```
+
+Use `"ignore"` instead of `"error"` for intentionally blank renders. This is a
+structural check, not a visibility test: it cannot detect a missing shading if
+other shapes survive, or evaluate clipping, opacity, and invisible geometry.
+It does not add shading support to the converter.
 
 ## Batches and persistent cache
 
@@ -197,13 +227,35 @@ stay on the call.
 
 Enable the opt-in disk cache with `cache_dir=".cache"` or the
 `VECTEX_CACHE_DIR` environment variable. A second process can reuse a valid
-entry without invoking either external tool. Records are checksummed and
+entry without compiling or converting again; executable version probes still
+run once per process. Records are checksummed and
 atomically replaced; corrupt or partial records become cache misses.
 
 Cache keys cover the source, the options, and the identity of the installed
 tools: built-in components report the resolved path and reported version of
 their executable, so records compiled before a TeX or dvisvgm upgrade are not
-served afterwards. A component object may declare its own `identity()` instead.
+served afterwards. Custom compiler and converter objects can also use the cache
+if each provides a no-argument `identity()` method returning a nonempty string.
+Named built-in components and identified custom objects may be mixed.
+The identity must uniquely identify the implementation, its version, and all
+output-affecting configuration not already passed as render options, including
+any external tool versions it relies on. It must be stable across instances and
+processes, and must change when that implementation or configuration changes:
+
+```python
+class MyCompiler:
+    # name and compile(request) implement the Compiler protocol.
+    def identity(self) -> str:
+        return "my-project-compiler:v2;template=paper-2026"
+```
+
+Missing identity methods or non-string/empty results raise `ConfigurationError`
+before compilation when caching is enabled. With caching disabled, the original
+compiler and converter protocols suffice. Custom batch rendering still requires
+`compile_many()` and `convert_many()` on the respective components.
+
+Enabling the cache, taking a cache hit, or refreshing a record leaves the SVG
+IDs and serialization unchanged for the same rendering inputs and tool output.
 Pass `refresh=True` to recompile and replace one record without discarding the
 rest, or call `vectex.clear_cache(".cache")` to remove all versioned VecTeX
 entries.
@@ -239,3 +291,7 @@ when processing untrusted input.
 The SVG normalizer rejects scripts, event handlers, external resources,
 animation, document stylesheets, unresolved references, and other unsafe or
 non-portable constructs.
+CSS escapes and comments in styles or resource-bearing presentation attributes
+are unsupported and rejected, as is `xml:base`. References are checked before
+unused definitions are removed. Viewports and scaled geometry must be finite,
+and an explicit `id_prefix` must be nonempty.

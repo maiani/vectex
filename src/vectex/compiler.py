@@ -13,6 +13,11 @@ from .process import find_executable, run_process
 
 _DOCUMENT_CLASS_RE = re.compile(r"\\documentclass\s*(?:\[([^]]*)\]\s*)?\{([^}]+)\}")
 _DEFAULT_PREAMBLE = "\\documentclass[border=0pt]{standalone}\n\\usepackage{amsmath}"
+_TEX_COMMENT_RE = re.compile(r"\\[^\r\n]|(%[^\r\n]*(?:\r\n?|\n|$))")
+_DISPLAY_GAP_RE = re.compile(r"(?:\s|%[^\r\n]*(?:\r\n?|\n|$))*")
+_DISPLAY_TOKEN_RE = re.compile(
+    r"%[^\r\n]*(?:\r\n?|\n|$)|\\[A-Za-z@]+|\\[^\r\n]|\$\$|[{}]"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,7 +48,11 @@ class CompilationResult:
 
 @runtime_checkable
 class Compiler(Protocol):
-    """Extensible source-compiler interface."""
+    """Extensible source-compiler interface.
+
+    Custom objects may additionally provide ``identity() -> str`` to enable
+    disk caching. The identity must cover their implementation and configuration.
+    """
 
     @property
     def name(self) -> str: ...
@@ -192,6 +201,12 @@ def _measured_tex_body(index: int, source: str) -> str:
     # while a trailing space widens a measured box by a space.
     source = source.strip()
     if _is_box_compatible_body(source):
+        # End a final comment before adding the macro's closing brace.
+        if any(
+            match.group(1) is not None and match.end() == len(source)
+            for match in _TEX_COMMENT_RE.finditer(source)
+        ):
+            source += "\n"
         return f"\\vectexmeasure{{{index}}}{{{source}}}"
     tightened = _tightened_display_body(source)
     if tightened is not None:
@@ -199,23 +214,73 @@ def _measured_tex_body(index: int, source: str) -> str:
     # Display environments otherwise contribute the surrounding line width to
     # the preview page.  A zero-width local paragraph lets preview/dvisvgm crop
     # to their painted content.
-    if source.lstrip().startswith(r"\begin{"):
+    if _without_tex_comments(source).lstrip().startswith(r"\begin{"):
         return f"{{\\hsize=0pt\\displaywidth=0pt\\relax\n{source}\n}}"
     return source
 
 
 def _tightened_display_body(source: str) -> str | None:
-    """Return tight, visually equivalent framing for outer display delimiters."""
-    stripped = source.strip()
-    if stripped.startswith("$$") and stripped.endswith("$$") and len(stripped) >= 4:
-        return rf"\(\displaystyle {stripped[2:-2]}\)"
-    if stripped.startswith(r"\[") and stripped.endswith(r"\]"):
-        return rf"\(\displaystyle {stripped[2:-2]}\)"
-    return None
+    """Frame complete display blocks, stacking multiple blocks at natural width."""
+    bodies = _display_bodies(source)
+    if bodies is None:
+        return None
+    rows = [rf"\(\displaystyle {body}\)" for body in bodies]
+    if len(rows) == 1:
+        return rows[0]
+    # A zero-width paragraph loses the display's actual width. TeX's alignment
+    # measures each row once and centers it within the widest row instead.
+    separator = "\\cr\n\\noalign{\\vskip\\abovedisplayskip}\n"
+    return (
+        "\\vbox{\\offinterlineskip\\halign{\\hfil#\\hfil\\cr\n"
+        + separator.join("{" + row + "}" for row in rows)
+        + "\\cr\n}}"
+    )
+
+
+def _display_bodies(source: str) -> tuple[str, ...] | None:
+    """Recognize only a whole sequence of display blocks, not arbitrary TeX."""
+    bodies = []
+    position = 0
+    while True:
+        gap = _DISPLAY_GAP_RE.match(source, position)
+        if gap is not None:
+            position = gap.end()
+        if position == len(source):
+            return tuple(bodies) if bodies else None
+        opening = source[position : position + 2]
+        if opening not in (r"\[", "$$"):
+            return None
+        closing = r"\]" if opening == r"\[" else "$$"
+        start = position + 2
+        depth = 0
+        for match in _DISPLAY_TOKEN_RE.finditer(source, start):
+            part = match.group()
+            if part == "{":
+                depth += 1
+            elif part == "}":
+                depth -= 1
+                if depth < 0:
+                    return None
+            elif depth == 0 and part in (r"\[", r"\]", "$$"):
+                if part != closing:
+                    return None
+                bodies.append(source[start : match.start()])
+                position = match.end()
+                break
+        else:
+            return None
+
+
+def _without_tex_comments(source: str) -> str:
+    """Ignore comment contents for inspection, preserving command boundaries."""
+    return _TEX_COMMENT_RE.sub(
+        lambda match: " " if match.group(1) is not None else match.group(), source
+    )
 
 
 def _is_box_compatible_body(source: str) -> bool:
     """Return whether a literal TeX body is safe to measure in an ``\\sbox``."""
+    source = _without_tex_comments(source)
     in_inline_math = False
     index = 0
     while index < len(source):
@@ -301,7 +366,7 @@ def _resolve_tex_preamble(preamble: str, extra_packages: Sequence[str]) -> str:
 
 
 def _document_class(preamble: str) -> tuple[str, tuple[str, ...]] | None:
-    code = "\n".join(line.split("%", maxsplit=1)[0] for line in preamble.splitlines())
+    code = _without_tex_comments(preamble)
     match = _DOCUMENT_CLASS_RE.search(code)
     if match is None:
         return None

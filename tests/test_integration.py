@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import warnings
 
 import pytest
 
@@ -148,3 +149,102 @@ def test_real_tikz_picture_crops_to_the_drawing() -> None:
     assert 0 < fragment.width < 100
     assert 0 < fragment.height < 100
     assert fragment.to_svg().startswith("<g")
+
+
+@pytest.mark.parametrize(
+    "source, plain",
+    [
+        ("$x$% trailing comment", "$x$"),
+        ("$x$% \\[ $$ \\begin{align*}\n", "$x$"),
+        ("$x$\n% a comment-only line\n$y$", "$x$ $y$"),
+        (r"50\%", r"50\%"),
+        ("% $\n\\begin{align*}a&=b\\end{align*}", r"\begin{align*}a&=b\end{align*}"),
+    ],
+)
+def test_real_comments_preserve_geometry_and_editable_source(source, plain) -> None:
+    if shutil.which("pdflatex") is None or shutil.which("dvisvgm") is None:
+        pytest.skip("pdflatex and dvisvgm are required")
+    fragment = vectex.render(source)
+    expected = vectex.render(plain)
+    assert (fragment.width, fragment.height, fragment.baseline) == pytest.approx(
+        (expected.width, expected.height, expected.baseline)
+    )
+    assert fragment.source == source
+
+
+def test_real_partial_cache_hits_preserve_batch_output(tmp_path) -> None:
+    if shutil.which("pdflatex") is None or shutil.which("dvisvgm") is None:
+        pytest.skip("pdflatex and dvisvgm are required")
+    sources = ["$x$", "$g$", r"$\frac{a}{b}$"]
+    expected = [fragment.to_svg() for fragment in vectex.render_many(sources)]
+    vectex.render(sources[1], cache_dir=tmp_path)
+    for refresh in (False, False, True):
+        actual = vectex.render_many(sources, cache_dir=tmp_path, refresh=refresh)
+        assert [fragment.to_svg() for fragment in actual] == expected
+
+
+@pytest.mark.parametrize("engine", ["pdflatex", "xelatex", "lualatex"])
+@pytest.mark.parametrize(
+    "delimiters", [(r"\[", r"\]"), ("$$", "$$"), ("mixed", "mixed")]
+)
+def test_real_adjacent_displays_are_cropped_and_batch_stable(
+    engine, delimiters
+) -> None:
+    if shutil.which(engine) is None or shutil.which("dvisvgm") is None:
+        pytest.skip(f"{engine} and dvisvgm are required")
+    bodies = [r"\frac{a}{b}", r"x^2+y^2"]
+    opening, closing = delimiters
+    sources = (
+        [rf"\[{bodies[0]}\]", f"$${bodies[1]}$$"]
+        if opening == "mixed"
+        else [f"{opening}{body}{closing}" for body in bodies]
+    )
+    source = "\n".join(sources)
+    fragments = vectex.render_many([source, *sources], engine=engine)
+    combined, first, second = fragments
+    assert combined.width == pytest.approx(max(first.width, second.width), abs=0.002)
+    assert first.height + second.height < combined.height < 100
+    assert combined.baseline is None
+    assert combined.source == source
+    assert combined.to_svg() == vectex.render(source, engine=engine).to_svg()
+    assert combined.to_svg() == vectex.render(source, engine=engine).to_svg()
+
+
+def test_real_display_sequence_preserves_comments_and_inner_environments() -> None:
+    if shutil.which("pdflatex") is None or shutil.which("dvisvgm") is None:
+        pytest.skip("pdflatex and dvisvgm are required")
+    source = (
+        "% leading\n\\[\\begin{aligned}a&=b\\\\c&=d\\end{aligned}% \\]\n\\]"
+        "\n% between\n\\[x\\]% trailing"
+    )
+    fragment = vectex.render(source)
+    assert 0 < fragment.width < 100
+    assert 20 < fragment.height < 100
+    assert fragment.source == source
+    assert fragment.baseline is None
+
+
+def test_real_shading_only_picture_warns_on_render_and_cache_hit(tmp_path) -> None:
+    if shutil.which("pdflatex") is None or shutil.which("dvisvgm") is None:
+        pytest.skip("pdflatex and dvisvgm are required")
+    source = (
+        r"\begin{tikzpicture}\shade[ball color=blue] (0,0) circle (1);\end{tikzpicture}"
+    )
+    for _ in range(2):
+        with pytest.warns(vectex.EmptyRenderWarning, match="shadings"):
+            fragment = vectex.render(
+                source, extra_packages=["tikz"], cache_dir=tmp_path
+            )
+        assert fragment.width > 0
+        assert fragment.source == source
+
+
+def test_real_flat_fill_does_not_warn() -> None:
+    if shutil.which("pdflatex") is None or shutil.which("dvisvgm") is None:
+        pytest.skip("pdflatex and dvisvgm are required")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", vectex.EmptyRenderWarning)
+        vectex.render(
+            r"\begin{tikzpicture}\fill[blue] (0,0) circle (1);\end{tikzpicture}",
+            extra_packages=["tikz"],
+        )

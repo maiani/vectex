@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import warnings
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ from vectex import (
     TEXTEXT_NS,
     VECTEX_NS,
     ConfigurationError,
+    EmptyRenderWarning,
     InvalidSVGError,
     Normalizer,
     UnsafeSVGError,
@@ -80,6 +82,21 @@ def test_pruning_retains_a_referenced_nested_definition() -> None:
     href = root.xpath("//*[local-name()='use']/@href")
     assert href == ["#fixture-1"]
     assert root.xpath("//*[@id='fixture-1']")
+
+
+def test_pruning_retains_dependencies_of_a_nested_glyphs_wrapper() -> None:
+    raw = (
+        f'<svg xmlns="{SVG_NS}" viewBox="0 0 1 1">'
+        '<defs><g id="wrapper" fill="url(#paint)">'
+        '<path id="glyph" d="M0 0h1v1z"/></g>'
+        '<linearGradient id="paint"><stop offset="0" stop-color="red"/>'
+        '</linearGradient></defs><use href="#glyph"/></svg>'
+    ).encode()
+    root = normalize(raw).to_lxml()
+    gradient = root.find(f".//{{{SVG_NS}}}linearGradient")
+    assert gradient is not None
+    wrapper = root.find(f".//{{{SVG_NS}}}defs/{{{SVG_NS}}}g")
+    assert wrapper.get("fill") == f"url(#{gradient.get('id')})"
 
 
 def test_definitions_are_ordered_by_first_use_whatever_the_converter_order() -> None:
@@ -249,6 +266,10 @@ def test_lxml_returns_independent_copies(simple_svg: bytes) -> None:
         ('<path style="fill:url( https://example.com/a.svg#x )"/>', "External CSS"),
         ('<path class="destination-style"/>', "CSS class"),
         ('<animate attributeName="x"/>', "animate"),
+        (r'<path style="fill:u\72l(https://example.com/a.svg)"/>', "CSS escapes"),
+        (r'<path fill="u\72l(https://example.com/a.svg)"/>', "CSS escapes"),
+        ('<path style="fill:/*comment*/red"/>', "CSS escapes"),
+        ('<g xml:base="https://example.com/a.svg"><use href="#x"/></g>', "xml:base"),
     ],
 )
 def test_unsafe_svg_is_rejected(body: str, message: str) -> None:
@@ -263,6 +284,15 @@ def test_unresolved_internal_reference_is_rejected() -> None:
         normalize(raw.encode())
 
 
+def test_unresolved_reference_in_unused_definition_is_rejected() -> None:
+    raw = (
+        b'<svg viewBox="0 0 1 1"><defs><path id="unused" fill="url(#missing)"/>'
+        b'</defs><path d="M0 0L1 1"/></svg>'
+    )
+    with pytest.raises(InvalidSVGError, match="Unresolved"):
+        normalize(raw)
+
+
 @pytest.mark.parametrize(
     "raw, message",
     [
@@ -271,6 +301,7 @@ def test_unresolved_internal_reference_is_rejected() -> None:
         (f'<svg xmlns="{SVG_NS}" width="2pt" height="3pt"/>'.encode(), "derive"),
         (f'<svg xmlns="{SVG_NS}" viewBox="0 0 nope 2"/>'.encode(), "non-numeric"),
         (b"<svg>", "parse"),
+        (b'<svg width="1e309" height="1"/>', "finite"),
     ],
 )
 def test_invalid_svg_is_rejected(raw: bytes, message: str) -> None:
@@ -282,6 +313,19 @@ def test_invalid_svg_is_rejected(raw: bytes, message: str) -> None:
 def test_invalid_scale_is_rejected(simple_svg: bytes, scale: float) -> None:
     with pytest.raises(ConfigurationError, match="scale"):
         normalize(simple_svg, scale=scale)
+
+
+def test_scaled_geometry_overflow_is_rejected(simple_svg: bytes) -> None:
+    with pytest.raises(ConfigurationError, match="finite"):
+        normalize(simple_svg, scale=1e308)
+
+
+@pytest.mark.parametrize("prefix", ["", 123, "contains spaces"])
+def test_invalid_prefix_never_falls_back_to_random_ids(
+    simple_svg: bytes, prefix
+) -> None:
+    with pytest.raises(ConfigurationError, match="id_prefix"):
+        normalize(simple_svg, id_prefix=prefix)
 
 
 def test_to_svg_document_is_a_standalone_svg(simple_svg: bytes) -> None:
@@ -319,6 +363,35 @@ def test_write_svg_document_writes_the_standalone_svg(
 def test_xml_forbidden_source_is_rejected(simple_svg: bytes) -> None:
     with pytest.raises(ConfigurationError, match="forbidden by XML"):
         normalize(simple_svg, source="bad\x00source")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "<g/>",
+        '<defs><path id="unused" d="M0 0h1v1z"/></defs>',
+        '<clipPath id="clip"><path d="M0 0h1v1z"/></clipPath>',
+    ],
+)
+def test_empty_render_warning_ignores_definitions(body) -> None:
+    with pytest.warns(EmptyRenderWarning, match="no graphical elements"):
+        fragment = normalize(f'<svg viewBox="0 0 10 10">{body}</svg>'.encode())
+    assert fragment.width == 10
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '<path d="M0 0h1v1z"/>',
+        '<defs><path id="glyph" d="M0 0h1v1z"/></defs><use href="#glyph"/>',
+        '<text x="0" y="1">x</text>',
+        '<rect width="1" height="1"/>',
+    ],
+)
+def test_graphical_elements_do_not_trigger_empty_warning(body) -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", EmptyRenderWarning)
+        normalize(f'<svg viewBox="0 0 10 10">{body}</svg>'.encode())
 
 
 def fragment_xml(root: etree._Element) -> str:

@@ -36,6 +36,7 @@ LABELS = {
     "operator": r"$\hat{H} = \sum_i \epsilon_i c_i^{\dagger} c_i$",
     "axis": r"temperature $T$ (K)",
     "matrix": r"$\begin{pmatrix} 0 & \Delta \\ \Delta^{*} & 0\end{pmatrix}$",
+    "levels": r"\[E_0=-\Delta/2\]\[E_1=\Delta/2\]",
 }
 
 

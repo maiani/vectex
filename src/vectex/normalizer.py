@@ -7,12 +7,18 @@ import json
 import math
 import re
 import uuid
+import warnings
 from collections.abc import Mapping
 from typing import Any
 
 from lxml import etree
 
-from .exceptions import ConfigurationError, InvalidSVGError, UnsafeSVGError
+from .exceptions import (
+    ConfigurationError,
+    EmptyRenderWarning,
+    InvalidSVGError,
+    UnsafeSVGError,
+)
 from .fragment import VectexFragment
 
 SVG_NS = "http://www.w3.org/2000/svg"
@@ -45,6 +51,21 @@ _INVALID_XML_RE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uff
 _NUMBER_RE = re.compile(
     r"^[\t\n\r ]*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)"
     r"(?:px)?[\t\n\r ]*$"
+)
+_CSS_RESOURCE_ATTRIBUTES = frozenset(
+    {
+        "style",
+        "fill",
+        "stroke",
+        "filter",
+        "clip-path",
+        "mask",
+        "cursor",
+        "marker",
+        "marker-start",
+        "marker-mid",
+        "marker-end",
+    }
 )
 
 
@@ -107,6 +128,11 @@ class Normalizer:
         height = source_height * scale
         if baseline is not None:
             baseline *= scale
+        if not all(
+            math.isfinite(value)
+            for value in (width, height, scale * min_x, scale * min_y)
+        ) or (baseline is not None and not math.isfinite(baseline)):
+            raise ConfigurationError("scaled SVG geometry must be finite")
         view_box = (0.0, 0.0, width, height)
         compiler_data = dict(compiler_options or {})
         converter_data = dict(converter_options or {})
@@ -181,6 +207,7 @@ class Normalizer:
 
         _clean_whitespace(group)
         _sort_attributes(group)
+        _warn_if_empty(group)
         serialized = etree.tostring(
             group,
             encoding="utf-8",
@@ -198,6 +225,47 @@ class Normalizer:
             view_box=view_box,
             baseline=baseline,
             _metadata_json=metadata_json,
+        )
+
+
+def _warn_if_empty(group: etree._Element) -> None:
+    """Flag structurally empty output, without pretending to evaluate SVG paint."""
+    graphics = {
+        "path",
+        "rect",
+        "circle",
+        "ellipse",
+        "line",
+        "polyline",
+        "polygon",
+        "text",
+        "image",
+        "use",
+    }
+    definitions = {
+        "defs",
+        "clipPath",
+        "mask",
+        "marker",
+        "pattern",
+        "symbol",
+        "metadata",
+    }
+
+    def has_graphics(element: etree._Element) -> bool:
+        local = etree.QName(element).localname
+        if local in definitions:
+            return False
+        return local in graphics or any(has_graphics(child) for child in element)
+
+    if not has_graphics(group):
+        warnings.warn(
+            "Rendered SVG contains no graphical elements outside definitions. "
+            "The source may be intentionally blank, or the converter may have "
+            "dropped unsupported content (for example PDF shadings from TikZ "
+            "\\shade or ball color). Try flat fills for shaded drawings.",
+            EmptyRenderWarning,
+            stacklevel=3,
         )
 
 
@@ -246,12 +314,14 @@ def _prune_unused_definitions(root: etree._Element) -> None:
     ]
     if not definitions:
         return
-    defined = {
-        element.get("id"): element
-        for container in definitions
-        for element in container.iterdescendants()
-        if element.get("id") is not None
-    }
+    defined: dict[str, etree._Element] = {}
+    for container in definitions:
+        for child in container:
+            for element in child.iter():
+                if (element_id := element.get("id")) is not None:
+                    # Keeping a nested glyph also keeps its wrapper and siblings;
+                    # their paint/clip dependencies must survive pruning too.
+                    defined.setdefault(element_id, child)
     # Each referenced id with its rank: content order, depth first through the
     # definitions it reaches.
     first_use: dict[str, int] = {}
@@ -317,6 +387,8 @@ def _view_box(root: etree._Element) -> tuple[float, float, float, float]:
         min_x = min_y = 0.0
         width = _svg_length(root.get("width"), "width")
         height = _svg_length(root.get("height"), "height")
+    if not all(math.isfinite(value) for value in (width, height)):
+        raise InvalidSVGError("SVG viewport width and height must be finite")
     if width <= 0 or height <= 0:
         raise InvalidSVGError("SVG viewport width and height must be positive")
     return min_x, min_y, width, height
@@ -333,6 +405,12 @@ def _validate_and_map(
             raise UnsafeSVGError(f"Unsafe or unsupported SVG element: <{local}>")
         for key, value in element.attrib.items():
             attr_local = etree.QName(key).localname
+            if key == "{http://www.w3.org/XML/1998/namespace}base":
+                raise UnsafeSVGError("xml:base can redirect local SVG references")
+            if attr_local in _CSS_RESOURCE_ATTRIBUTES and (
+                "\\" in value or "/*" in value
+            ):
+                raise UnsafeSVGError("CSS escapes and comments are not supported")
             if attr_local.lower().startswith("on"):
                 raise UnsafeSVGError(
                     f"Event-handler attribute {attr_local!r} is not allowed"
@@ -362,6 +440,9 @@ def _validate_and_map(
         new_id = root_id if element is root else f"{prefix}-{next_id}"
         next_id += element is not root
         mapping[old_id] = new_id
+    for element in root.iter():
+        for target in _local_references(element):
+            _mapped(target, mapping)
     return mapping
 
 
@@ -510,8 +591,8 @@ def _sort_attributes(element: etree._Element) -> None:
 
 
 def _id_prefix(value: str | None) -> str:
-    prefix = value or f"vx-{uuid.uuid4().hex[:12]}"
-    if not _PREFIX_RE.fullmatch(prefix):
+    prefix = f"vx-{uuid.uuid4().hex[:12]}" if value is None else value
+    if not isinstance(prefix, str) or not _PREFIX_RE.fullmatch(prefix):
         raise ConfigurationError(
             "id_prefix must start with a letter or underscore and contain only "
             "XML id characters"

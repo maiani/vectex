@@ -26,7 +26,7 @@ from .compiler import (
 from .converter import Converter, ConvertRequest, converter_from_name
 from .exceptions import ConfigurationError
 from .fragment import VectexFragment
-from .normalizer import Normalizer
+from .normalizer import Normalizer, _warn_if_empty
 from .process import tool_identity
 
 _TEXTEXT_ENGINES = frozenset({"pdflatex", "xelatex", "lualatex"})
@@ -213,10 +213,19 @@ def render_many(
     root = cache.cache_root(cache_dir)
     if root is not None:
         if any(not item.cacheable for item in items):
-            raise ConfigurationError("disk caching requires named built-in components")
+            raise ConfigurationError(
+                "disk caching requires named built-in components or custom "
+                "components with an identity() method returning a non-empty string"
+            )
         if unique_ids:
             raise ConfigurationError("unique_ids cannot be combined with disk caching")
     keys = tuple(_cache_key(item, cached=root is not None) for item in items)
+    # Tool identity belongs to cache invalidation, not to the SVG namespace.
+    output_keys = (
+        tuple(_cache_key(item, cached=False) for item in items)
+        if root is not None
+        else keys
+    )
 
     results: list[VectexFragment | None] = [None] * len(items)
     misses: list[int] = []
@@ -225,13 +234,14 @@ def render_many(
         if cached is None:
             misses.append(index)
         else:
+            _warn_if_empty(cached.to_lxml())
             results[index] = cached
 
     for indices in _compilation_groups(items, misses):
         rendered = _render_uncached(
             tuple(items[index] for index in indices),
             tuple(
-                _prefix(items[index].id_prefix, unique_ids, keys[index])
+                _prefix(items[index].id_prefix, unique_ids, output_keys[index])
                 for index in indices
             ),
         )
@@ -438,7 +448,13 @@ def _resolve(
             converter_args,
             tuple(sorted(overrides.items())),
         ),
-        cacheable=isinstance(engine_spec, str) and isinstance(converter_spec, str),
+        cacheable=all(
+            isinstance(spec, str) or callable(getattr(component, "identity", None))
+            for spec, component in (
+                (engine_spec, compiler_impl),
+                (converter_spec, converter_impl),
+            )
+        ),
     )
 
 
@@ -505,7 +521,12 @@ def _component_identity(
     """
     declared = getattr(component, "identity", None)
     if callable(declared):
-        return str(declared())
+        identity = declared()
+        if not isinstance(identity, str) or not identity.strip():
+            raise ConfigurationError(
+                f"{component.name}.identity() must return a non-empty string"
+            )
+        return identity
     name = component.name
     return tool_identity(overrides.get(name, name))
 
