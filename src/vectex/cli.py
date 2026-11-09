@@ -11,7 +11,7 @@ import typer
 
 from . import __version__
 from .api import render
-from .exceptions import VectexError
+from .exceptions import ConfigurationError, VectexError
 
 
 def _print_version(value: bool) -> None:
@@ -212,8 +212,12 @@ def main(
             textext_preamble_file=textext_preamble_file,
             executable_overrides=executable_overrides or None,
         )
-    except VectexError as exc:
+    except ConfigurationError as exc:
         raise typer.BadParameter(str(exc)) from exc
+    except VectexError as exc:
+        # A TeX typo or a missing tool is not a bad option: no usage text.
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(1) from exc
     serialized = fragment.to_svg_document() if as_doc else fragment.to_svg()
     if output is None:
         typer.echo(serialized, nl=not serialized.endswith("\n"))

@@ -105,7 +105,8 @@ also records its absolute path for later TexText editing. `--cache-dir PATH`
 reuses render records, and `--refresh` recompiles the selected one.
 `--id-prefix`, `--size-pt`, `--engine`, and `--executable NAME=PATH` mirror the
 Python options. `vectex --help` lists everything; `vectex --version` reports the
-installed version.
+installed version. An invalid option exits with status 2 and usage text; a TeX
+error, a converter failure, or a missing tool exits with status 1.
 
 ## TikZ pictures
 

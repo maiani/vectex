@@ -6,7 +6,7 @@ import pytest
 from typer.testing import CliRunner
 
 from vectex.cli import app
-from vectex.exceptions import MissingExecutableError
+from vectex.exceptions import CompilationError, MissingExecutableError
 from vectex.normalizer import Normalizer
 
 runner = CliRunner()
@@ -273,3 +273,24 @@ def test_cli_reports_missing_rendering_tool(monkeypatch) -> None:
 
     assert result.exit_code != 0
     assert "Cannot find the 'pdflatex' executable 'pdflatex' on PATH" in result.output
+
+
+def test_cli_reports_a_tex_error_without_usage_text(monkeypatch) -> None:
+    def failing(source: str, **kwargs: object) -> None:
+        del source, kwargs
+        raise CompilationError(
+            "process exited with status 1",
+            argv=("pdflatex",),
+            returncode=1,
+            stdout="long log",
+            diagnostic="TeX error: Undefined control sequence.",
+        )
+
+    monkeypatch.setattr("vectex.cli.render", failing)
+
+    result = runner.invoke(app, [r"$\foo$"])
+
+    assert result.exit_code == 1
+    assert "TeX error: Undefined control sequence." in result.output
+    assert "Usage" not in result.output
+    assert "Invalid value" not in result.output

@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `TeX error in source 2 of 3, '$\\foo$': Undefined control sequence.` The full
   log is still the exception's `stdout`. TeX now receives its input as a path
   relative to the working directory, which keeps error lines short.
+- The CLI reports a TeX error, a converter failure, or a missing tool with
+  status 1 and no usage text; only an invalid option is reported as one, with
+  status 2.
 
 ### Fixed
 
