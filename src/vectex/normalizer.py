@@ -100,7 +100,9 @@ class Normalizer:
         _validate_xml_text(textext_alignment, "textext_alignment")
         color = _color(color)
         scale = _positive_number(scale, "scale")
-        if baseline is not None and not math.isfinite(baseline):
+        if baseline is not None and (
+            not isinstance(baseline, (int, float)) or not math.isfinite(baseline)
+        ):
             raise ConfigurationError("baseline must be finite when provided")
         if baseline_ratio is not None and (
             not math.isfinite(baseline_ratio) or not 0 <= baseline_ratio <= 1

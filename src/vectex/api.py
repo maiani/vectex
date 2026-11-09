@@ -430,7 +430,7 @@ def _resolve(
         extra_packages=extra_packages,
         scale=_effective_scale(scale_input, size_pt, preamble),
         size_pt=size_pt,
-        baseline=chosen("baseline"),
+        baseline=_optional_finite_number(chosen("baseline"), "baseline"),
         id_prefix=id_prefix,
         compiler_args=compiler_args,
         converter_args=converter_args,
@@ -579,6 +579,18 @@ def _positive_number(value: float, option: str) -> float:
         raise ConfigurationError(f"{option} must be a positive finite number") from exc
     if not math.isfinite(number) or number <= 0:
         raise ConfigurationError(f"{option} must be a positive finite number")
+    return number
+
+
+def _optional_finite_number(value: float | None, option: str) -> float | None:
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ConfigurationError(f"{option} must be a finite number") from exc
+    if not math.isfinite(number):
+        raise ConfigurationError(f"{option} must be a finite number")
     return number
 
 

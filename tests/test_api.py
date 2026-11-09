@@ -173,6 +173,8 @@ def test_extra_package_names_generate_tex_declarations(simple_svg: bytes) -> Non
             "alternatives",
         ),
         ({"source": "x", "extra_packages": "bm"}, "extra_packages"),
+        ({"source": "x", "baseline": "top"}, "baseline"),
+        ({"source": "x", "baseline": float("nan")}, "baseline"),
         (
             {"source": "x", "extra_packages": (r"bm}\input{bad",)},
             "extra_packages",

@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `render_many()` works for batches of ten or more sources. dvisvgm numbers
   such pages `01`, `02`, ..., and VecTeX looked for `1`, `2`, ..., so every
   batch that large failed with `ConversionError`.
+- A non-numeric `baseline=` raises `ConfigurationError` instead of `TypeError`.
 - Adjacent `\[...\]` and `$$...$$` display blocks now form a cropped stack of
   centered rows instead of being rewritten as one malformed formula. Mixed
   delimiters, comments, and nested math environments are supported.

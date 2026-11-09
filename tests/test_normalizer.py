@@ -206,6 +206,9 @@ def test_baseline_from_converter_or_explicit_value() -> None:
     assert normalize(raw).baseline == 2.5
     assert normalize(raw, baseline=1.25).baseline == 1.25
     assert normalize(raw, baseline_ratio=0.5, scale=2).baseline == 5
+    for bad in ("2.5", float("inf")):
+        with pytest.raises(ConfigurationError, match="baseline"):
+            normalize(raw, baseline=bad)
 
 
 def test_default_black_follows_current_color_and_authored_colour_is_kept() -> None:
