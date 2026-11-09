@@ -24,7 +24,7 @@ from .compiler import (
     tex_base_size,
 )
 from .converter import Converter, ConvertRequest, converter_from_name
-from .exceptions import ConfigurationError
+from .exceptions import CacheWarning, ConfigurationError, _warn
 from .fragment import VectexFragment
 from .normalizer import Normalizer, _warn_if_empty
 from .process import tool_identity
@@ -139,8 +139,10 @@ def render(
     executable) adjust how the tools run.
 
     *cache_dir*, or the ``VECTEX_CACHE_DIR`` environment variable, enables the
-    disk cache, and *refresh* replaces this call's records. The ``textext_*``
-    options fill the TexText attributes of the outer group.
+    disk cache, and *refresh* replaces this call's records. A cache that
+    cannot be written costs only its records: the render goes on and warns
+    with :class:`CacheWarning`. The ``textext_*`` options fill the TexText
+    attributes of the outer group.
 
     Raises :class:`ConfigurationError` for an invalid option,
     :class:`MissingExecutableError` for a missing tool, and
@@ -253,6 +255,7 @@ def render_many(
     )
 
     results: list[VectexFragment | None] = [None] * len(items)
+    storing = root is not None
     misses: list[int] = []
     for index, key in enumerate(keys):
         cached = cache.load(root, key) if root is not None and not refresh else None
@@ -272,8 +275,19 @@ def render_many(
         )
         for index, fragment in zip(indices, rendered, strict=True):
             results[index] = fragment
-            if root is not None:
-                cache.store(root, keys[index], fragment)
+            if storing and root is not None:
+                try:
+                    cache.store(root, keys[index], fragment)
+                except OSError as exc:
+                    # The fragment is good; only its record is lost. One
+                    # warning per call, since the next write would fail alike.
+                    storing = False
+                    _warn(
+                        f"VecTeX could not write its cache at {str(root)!r} "
+                        f"({exc.strerror or exc}); rendering continues "
+                        "without storing records.",
+                        CacheWarning,
+                    )
     if any(fragment is None for fragment in results):  # pragma: no cover
         raise AssertionError("internal render result was not populated")
     return cast(tuple[VectexFragment, ...], tuple(results))

@@ -568,3 +568,35 @@ def test_render_many_shares_one_run_for_size_only_differences(
     assert compiler.calls == 1
     assert converter.calls == 1
     assert [fragment.scale for fragment in fragments] == [0.5, 1.0, 1.0]
+
+
+def test_an_unwritable_cache_costs_only_its_records(tmp_path, simple_svg) -> None:
+    # A file where the cache directory should be: every write fails.
+    blocked = tmp_path / "cache"
+    blocked.write_text("not a directory")
+    compiler = IdentifiedCompiler()
+    converter = IdentifiedConverter(simple_svg)
+    with pytest.warns(vectex.CacheWarning, match="could not write its cache") as w:
+        fragments = vectex.render_many(
+            ["x", "y", "z"], engine=compiler, converter=converter, cache_dir=blocked
+        )
+    assert [f.source for f in fragments] == ["x", "y", "z"]
+    assert len(w) == 1  # once per call, not once per record
+    assert w[0].filename == __file__
+
+
+def test_a_full_disk_is_named_in_the_cache_warning(
+    monkeypatch, tmp_path, simple_svg
+) -> None:
+    def full(*_args):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr("vectex.cache.store", full)
+    options = {
+        "engine": IdentifiedCompiler(),
+        "converter": IdentifiedConverter(simple_svg),
+        "cache_dir": tmp_path,
+    }
+    with pytest.warns(vectex.CacheWarning, match="No space left on device"):
+        fragment = vectex.render("x", **options)
+    assert fragment.source == "x"

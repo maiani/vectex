@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
 from vectex.cli import app
-from vectex.exceptions import CompilationError, MissingExecutableError
+from vectex.exceptions import (
+    CacheWarning,
+    CompilationError,
+    MissingExecutableError,
+)
 from vectex.normalizer import Normalizer
 
 runner = CliRunner()
@@ -294,3 +299,22 @@ def test_cli_reports_a_tex_error_without_usage_text(monkeypatch) -> None:
     assert "TeX error: Undefined control sequence." in result.output
     assert "Usage" not in result.output
     assert "Invalid value" not in result.output
+
+
+def test_cli_prints_warnings_plainly(monkeypatch, simple_svg: bytes) -> None:
+    fragment = Normalizer().normalize(
+        simple_svg, source="$x$", engine="pdflatex", converter="dvisvgm"
+    )
+
+    def warning_render(source: str, **kwargs: object):
+        del source, kwargs
+        warnings.warn("cache unwritable", CacheWarning, stacklevel=1)
+        return fragment
+
+    monkeypatch.setattr("vectex.cli.render", warning_render)
+
+    result = runner.invoke(app, ["$x$"])
+
+    assert result.exit_code == 0
+    assert "Warning: cache unwritable" in result.stderr
+    assert result.stdout == f"{fragment.to_svg()}\n"

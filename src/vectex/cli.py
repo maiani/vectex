@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import warnings
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated
@@ -205,27 +206,32 @@ def main(
     preamble_text, textext_preamble_file = _preamble_text(preamble, preamble_file)
     executable_overrides = _executable_overrides(executable or ())
     try:
-        fragment = render(
-            source_text,
-            engine=engine,
-            preamble=preamble_text,
-            extra_packages=tuple(extra_package or ()),
-            size_pt=size_pt,
-            scale=scale,
-            timeout=timeout,
-            id_prefix=id_prefix,
-            color=color,
-            cache_dir=cache_dir,
-            refresh=refresh,
-            textext_preamble_file=textext_preamble_file,
-            executable_overrides=executable_overrides or None,
-        )
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            fragment = render(
+                source_text,
+                engine=engine,
+                preamble=preamble_text,
+                extra_packages=tuple(extra_package or ()),
+                size_pt=size_pt,
+                scale=scale,
+                timeout=timeout,
+                id_prefix=id_prefix,
+                color=color,
+                cache_dir=cache_dir,
+                refresh=refresh,
+                textext_preamble_file=textext_preamble_file,
+                executable_overrides=executable_overrides or None,
+            )
     except ConfigurationError as exc:
         raise typer.BadParameter(str(exc)) from exc
     except VectexError as exc:
         # A TeX typo or a missing tool is not a bad option: no usage text.
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(1) from exc
+    # Python would attribute these to a line inside Click; say them plainly.
+    for warning in caught:
+        typer.echo(f"Warning: {warning.message}", err=True)
     serialized = fragment.to_svg_document() if as_doc else fragment.to_svg()
     if output is None:
         typer.echo(serialized, nl=not serialized.endswith("\n"))

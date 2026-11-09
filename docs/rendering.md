@@ -291,6 +291,12 @@ without compiling or converting again; executable version probes still run
 once per process. Records are checksummed and atomically replaced; corrupt or
 partial records become cache misses.
 
+A cache that cannot be written, being read-only, full, or not a directory,
+costs only its records. The render goes on and returns every fragment, and
+VecTeX warns once per call with `CacheWarning` at the line that called it.
+Promote it with `warnings.simplefilter("error", vectex.CacheWarning)` if a
+build must not run uncached.
+
 Cache keys cover the source, the render options, the executable overrides, and
 the identity of each component. A built-in component's identity is the
 resolved path of its executable and the first line of its `--version` output,
@@ -456,7 +462,10 @@ name what was looked for. `CompilationError` and `ConversionError` carry
 `argv`, `returncode` (`None` after a timeout or a missing output file),
 `stdout`, `stderr`, `timed_out`, and `stage`, which is `"compilation"` or `"conversion"`.
 
-`EmptyRenderWarning` is a warning, not an error: the fragment is still returned
-(see [Shadings are not converted](#shadings-are-not-converted)). The `vectex`
-command exits with status 2 for a `ConfigurationError` and status 1 for any
-other VecTeX error.
+Two warnings report what went wrong without failing the render, and the
+fragments are still returned: `EmptyRenderWarning` when nothing visible was
+drawn (see [Shadings are not converted](#shadings-are-not-converted)), and
+`CacheWarning` when the disk cache could not be written. Both point at the
+line that called VecTeX. The `vectex` command prints them as `Warning:` lines,
+and exits with status 2 for a `ConfigurationError` and status 1 for any other
+VecTeX error.

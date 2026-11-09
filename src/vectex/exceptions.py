@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 import os
+import warnings
 from collections.abc import Sequence
+
+# Warnings skip frames under this prefix, so they point at the caller's line;
+# the separator stops it matching a sibling such as vectex_extras.
+_PACKAGE_DIRECTORY = os.path.dirname(os.path.abspath(__file__)) + os.sep
 
 
 class VectexError(Exception):
@@ -16,8 +21,17 @@ def _quoted_source(source: str) -> str:
     return repr(text if len(text) <= 60 else f"{text[:57]}...")
 
 
+def _warn(message: str, category: type[Warning]) -> None:
+    """Warn at the line that called VecTeX, not at a line inside it."""
+    warnings.warn(message, category, skip_file_prefixes=(_PACKAGE_DIRECTORY,))
+
+
 class EmptyRenderWarning(UserWarning):
     """A normalized fragment contains no graphical elements to render."""
+
+
+class CacheWarning(UserWarning):
+    """The disk cache could not be written; the render went on without it."""
 
 
 class ConfigurationError(VectexError, ValueError):

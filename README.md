@@ -113,7 +113,7 @@ printf '%s\n' '$E = mc^2$' | vectex - --as-doc > einstein.svg
 `-i`/`--input PATH` reads the source from a UTF-8 file. `--extra-package NAME`
 (repeatable) loads a package; `--preamble` or `--preamble-file preamble.tex`
 supplies a complete preamble, and the file form also records its absolute path
-for later TexText editing. `--cache-dir PATH` reuses render records, and
+for later TexText editing. `--cache-dir PATH` reuses render records,
 `--refresh` recompiles the selected one. `--size-pt` or `--scale`, `--color`,
 `--id-prefix`, `--engine`, `--timeout`, and `--executable NAME=PATH`
 (repeatable) mirror the Python options. The converter, compiler and converter
@@ -263,6 +263,8 @@ or `dvisvgm` upgrade therefore misses old records, but an update to a LaTeX
 package, class, or font, to `mutool`, or to Ghostscript does not; pass
 `refresh=True` or call `vectex.clear_cache(directory)` after one. Entries are
 checksummed and written atomically, and corrupt ones are treated as misses.
+A cache that cannot be written costs only its records: the render goes on and
+warns with `CacheWarning`.
 
 `refresh=True` recompiles every item of the call and is ignored without a
 cache. `clear_cache()` removes only VecTeX's records and returns how many it

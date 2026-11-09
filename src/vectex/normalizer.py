@@ -5,10 +5,8 @@ from __future__ import annotations
 import copy
 import json
 import math
-import os
 import re
 import uuid
-import warnings
 from collections.abc import Mapping
 from typing import Any
 
@@ -20,6 +18,7 @@ from .exceptions import (
     InvalidSVGError,
     UnsafeSVGError,
     _quoted_source,
+    _warn,
 )
 from .fragment import VectexFragment
 
@@ -29,9 +28,6 @@ VECTEX_NS = "https://vectex.dev/ns/metadata/1"
 TEXTEXT_NS = "http://www.iki.fi/pav/software/textext/"
 METADATA_VERSION = "1"
 TEXTEXT_COMPAT_VERSION = "1.13.0"
-# Warnings skip frames under this prefix; the separator stops it matching a
-# sibling such as vectex_extras.
-_PACKAGE_DIRECTORY = os.path.dirname(os.path.abspath(__file__)) + os.sep
 
 _UNSAFE_ELEMENTS = frozenset(
     {
@@ -267,9 +263,8 @@ def _warn_if_empty(group: etree._Element, source: str) -> None:
 
     if not has_graphics(group):
         # Naming the source keeps each empty render from being folded into the
-        # first by the default filter, and skipping VecTeX's own frames points
-        # the warning at the caller's line.
-        warnings.warn(
+        # first by the default filter.
+        _warn(
             f"VecTeX rendered {_quoted_source(source)} as an SVG with no "
             "graphical elements "
             "outside definitions. The source may be intentionally blank, or the "
@@ -277,7 +272,6 @@ def _warn_if_empty(group: etree._Element, source: str) -> None:
             "shadings from TikZ \\shade or ball color). Try flat fills for "
             "shaded drawings.",
             EmptyRenderWarning,
-            skip_file_prefixes=(_PACKAGE_DIRECTORY,),
         )
 
 

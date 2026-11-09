@@ -16,6 +16,7 @@ from .converter import (
     DvisvgmConverter,
 )
 from .exceptions import (
+    CacheWarning,
     CompilationError,
     ConfigurationError,
     ConversionError,
@@ -33,6 +34,7 @@ __all__ = [
     "METADATA_VERSION",
     "TEXTEXT_NS",
     "VECTEX_NS",
+    "CacheWarning",
     "CompilationError",
     "CompilationResult",
     "CompileRequest",
