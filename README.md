@@ -74,8 +74,10 @@ TeX input is always a literal document body, the convention TexText uses:
 `$...$` marks inline mathematics, `\[...\]` display mathematics, and everything
 else is prose. Complete environments such as `align*` work directly. The
 default preamble loads `amsmath`, so `\text{...}` works in math.
-Adjacent displays such as `r"\[E_0=-\Delta/2\]\[E_1=\Delta/2\]"` form one
-cropped stack of centered rows; use `render_many()` for separate fragments.
+A `\\` in prose, such as `r"qubit\\frequency $f_{01}$"`, breaks a label into
+centered rows that keep the first row's baseline. Adjacent displays such as
+`r"\[E_0=-\Delta/2\]\[E_1=\Delta/2\]"` form one cropped stack of centered
+rows; use `render_many()` for separate fragments.
 
 The default preamble is the `standalone` class with `amsmath`, and
 `extra_packages=("bm",)` adds `\usepackage` lines to it. A nonempty `preamble`

@@ -143,6 +143,14 @@ Inline and prose bodies are measured in place rather than passed to a macro as
 an argument, so commands that change catcodes, such as `\verb|a_b|` or
 `\url{https://example.org/a%20b}`, work in a label.
 
+A `\\` in a prose or inline label breaks it into rows, as it would a paragraph:
+`r"qubit\\frequency $f_{01}$"` renders two lines centered on the wider. Rows are
+a `\baselineskip` apart, and `\\[6pt]` adds space as in LaTeX. The fragment's
+baseline is the first row's, so a two-line label aligns with one-line labels
+by its first line. Only a break outside mathematics and braces makes rows: in
+`$\begin{aligned}...\end{aligned}$`, `\shortstack{a\\b}`, or a `tabular`, it
+keeps its usual meaning, and those remain the way to align rows differently.
+
 Adjacent display blocks such as `\[a\]\[b\]` render as one cropped stack.
 Each row uses display-style mathematics and is centered within the widest row;
 the gap between row boxes is the document's `\abovedisplayskip`. Both `\[...\]`

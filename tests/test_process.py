@@ -21,6 +21,7 @@ from vectex import (
 from vectex.compiler import (
     _display_bodies,
     _is_box_compatible_body,
+    _prose_rows,
     _tex_document,
     _tex_document_many,
     _tex_error_report,
@@ -439,3 +440,42 @@ def test_run_process_lets_the_tool_summarize_its_failure(
         "compilation failed: process exited with status 1\n! the error"
     )
     assert error.value.stdout == "banner\npackages\n! the error"
+
+
+@pytest.mark.parametrize(
+    ("source", "rows", "spaces"),
+    [
+        (r"a\\b", ("a", "b"), (None,)),
+        (r"a \\[6pt] b\\*c", ("a ", " b", "c"), ("6pt", None)),
+        (r"a\\b\\", ("a", "b"), (None,)),  # a final break ends no line
+        (r"\$5\\b", (r"\$5", "b"), (None,)),  # an escaped dollar is not math
+        ("a % no break: \\\\\nb\\\\c", ("a % no break: \\\\\nb", "c"), (None,)),
+    ],
+)
+def test_prose_line_breaks_split_a_label_into_rows(source, rows, spaces) -> None:
+    assert _prose_rows(source) == (rows, spaces)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "one line",
+        r"a\\",
+        r"$a\\b$",
+        r"\(a\\b\)",
+        r"\shortstack{a\\b}",
+        r"$\begin{aligned}a&=b\\c&=d\end{aligned}$",
+        "a % \\\\ in a comment",
+    ],
+)
+def test_breaks_inside_math_braces_or_comments_keep_their_meaning(source) -> None:
+    assert _prose_rows(source) is None
+
+
+def test_rows_are_centered_and_measured_by_the_first_row() -> None:
+    document = _tex_document_many(("first % note\n\\\\[2pt]second",), "")
+    assert (
+        "\\vectexmeasure{0}\\vtop{\\tabskip=0pt\\halign{\\hfil#\\hfil\\cr\n"
+        "first % note\n\\cr\n\\noalign{\\vskip 2pt\\relax}second\\cr\n}}"
+        "\\vectexmeasured"
+    ) in document

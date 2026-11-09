@@ -14,7 +14,8 @@ metadata = fragment.metadata
 The public fields are `source`, `engine`, `converter`, `scale`, `width`,
 `height`, `view_box`, and `baseline`. For box-compatible inline and prose TeX,
 the baseline is derived from measured height and depth; it is expressed
-downward from the fragment's top edge and scales with the fragment. Display and
+downward from the fragment's top edge and scales with the fragment. A label
+broken into rows by `\\` is measured by its first row. Display and
 other vertical TeX bodies, and every body under a document class other than
 `standalone`, have `baseline=None` unless the caller supplies one explicitly.
 

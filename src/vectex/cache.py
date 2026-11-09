@@ -21,9 +21,9 @@ def cache_root(cache_dir: str | os.PathLike[str] | None) -> Path | None:
 
 
 # Bump when the same options start producing a different fragment, so records
-# written by an older VecTeX are misses rather than served.  5: executable
-# overrides no longer enter the id namespace.
-_VERSION = 5
+# written by an older VecTeX are misses rather than served.  6: a line break in
+# a prose label makes rows instead of being dropped.
+_VERSION = 6
 
 
 def load(root: Path, key: str) -> VectexFragment | None:

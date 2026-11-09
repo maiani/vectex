@@ -18,6 +18,13 @@ _DISPLAY_GAP_RE = re.compile(r"(?:\s|%[^\r\n]*(?:\r\n?|\n|$))*")
 _DISPLAY_TOKEN_RE = re.compile(
     r"%[^\r\n]*(?:\r\n?|\n|$)|\\[A-Za-z@]+|\\[^\r\n]|\$\$|[{}]"
 )
+# What can break a prose label into rows: \\, \\*, or \\[space], as LaTeX reads
+# them, and the tokens that say whether one is inside mathematics or braces.
+_ROW_TOKEN_RE = re.compile(
+    r"%[^\r\n]*(?:\r\n?|\n|$)"
+    r"|\\\\\*?(?:\s*\[(?P<space>[^\]]*)\])?"
+    r"|\\[A-Za-z@]+|\\[^\r\n]|\$|[{}]"
+)
 # The first line of a TeX error: "! message", or "file:line: message" under
 # -file-line-error. "==> Fatal error occurred" follows it and is not one.
 _TEX_ERROR_RE = re.compile(r"^(?:!|(?P<file>.+?):(?P<line>\d+):) (?P<message>\S.*)$")
@@ -266,13 +273,9 @@ def _measured_tex_body(index: int, source: str) -> str:
     # while a trailing space widens a measured box by a space.
     source = source.strip()
     if _is_box_compatible_body(source):
-        # End a final comment before the macro that closes the box.
-        if any(
-            match.group(1) is not None and match.end() == len(source)
-            for match in _TEX_COMMENT_RE.finditer(source)
-        ):
-            source += "\n"
-        return f"\\vectexmeasure{{{index}}}{source}\\vectexmeasured"
+        rows = _prose_rows(source)
+        body = _ended(source) if rows is None else _row_stack(*rows)
+        return f"\\vectexmeasure{{{index}}}{body}\\vectexmeasured"
     tightened = _tightened_display_body(source)
     if tightened is not None:
         return tightened
@@ -282,6 +285,58 @@ def _measured_tex_body(index: int, source: str) -> str:
     if _without_tex_comments(source).lstrip().startswith(r"\begin{"):
         return f"{{\\hsize=0pt\\displaywidth=0pt\\relax\n{source}\n}}"
     return source
+
+
+def _ended(body: str) -> str:
+    """End a final comment, so that what follows the body is not commented out."""
+    if any(
+        match.group(1) is not None and match.end() == len(body)
+        for match in _TEX_COMMENT_RE.finditer(body)
+    ):
+        return body + "\n"
+    return body
+
+
+def _prose_rows(source: str) -> tuple[tuple[str, ...], tuple[str | None, ...]] | None:
+    """Split a prose body at its line breaks, if it has any, into rows.
+
+    Only a ``\\\\`` outside mathematics and braces breaks the label; one in
+    ``\\shortstack{a\\\\b}`` or an ``aligned`` block keeps its meaning. Returns
+    the rows and, for each break, the extra space ``\\\\[...]`` asks for.
+    """
+    rows: list[str] = []
+    spaces: list[str | None] = []
+    depth, math, start = 0, False, 0
+    for match in _ROW_TOKEN_RE.finditer(source):
+        part = match.group()
+        if part == "{":
+            depth += 1
+        elif part == "}":
+            depth -= 1
+        elif part in ("$", r"\(", r"\)"):
+            math = not math if part == "$" else part == r"\("
+        elif part.startswith("\\\\") and not depth and not math:
+            rows.append(source[start : match.start()])
+            spaces.append(match.group("space"))
+            start = match.end()
+    rows.append(source[start:])
+    # A final break ends no line, as at the end of a paragraph.
+    if len(rows) > 1 and not _without_tex_comments(rows[-1]).strip():
+        rows.pop()
+        spaces.pop()
+    return (tuple(rows), tuple(spaces)) if len(rows) > 1 else None
+
+
+def _row_stack(rows: Sequence[str], spaces: Sequence[str | None]) -> str:
+    """Centered rows, a baseline apart, measured by the first row's baseline."""
+    body = _ended(rows[0].strip())
+    for row, space in zip(rows[1:], spaces, strict=True):
+        body += "\\cr\n"
+        if space is not None:
+            body += f"\\noalign{{\\vskip {space}\\relax}}"
+        body += _ended(row.strip())
+    # \vtop takes its baseline from its first row, as a paragraph's first line.
+    return "\\vtop{\\tabskip=0pt\\halign{\\hfil#\\hfil\\cr\n" + body + "\\cr\n}}"
 
 
 def _tightened_display_body(source: str) -> str | None:

@@ -286,3 +286,22 @@ def test_real_tex_error_names_the_failing_source() -> None:
     assert r"TeX error in source 2 of 3, '$\\foo$': Undefined control" in message
     assert "This is pdfTeX" not in message  # the banner stays in stdout
     assert "This is pdfTeX" in error.value.stdout
+
+
+def test_real_line_breaks_make_centered_rows_on_the_first_baseline() -> None:
+    if shutil.which("pdflatex") is None or shutil.which("dvisvgm") is None:
+        pytest.skip("pdflatex and dvisvgm are required")
+    first, second, rows, spaced = vectex.render_many(
+        [
+            "qubit",
+            "frequency $f_{01}$",
+            r"qubit\\frequency $f_{01}$",
+            r"qubit\\[6pt]frequency $f_{01}$",
+        ]
+    )
+    assert rows.width == pytest.approx(max(first.width, second.width), abs=0.01)
+    assert rows.baseline == pytest.approx(first.baseline, abs=0.01)
+    # The rows are a \baselineskip (12 pt at 10 pt) apart, plus what \\[...] asks.
+    second_depth = second.height - second.baseline
+    assert rows.height == pytest.approx(first.baseline + 12 + second_depth, abs=0.1)
+    assert spaced.height - rows.height == pytest.approx(6, abs=0.1)

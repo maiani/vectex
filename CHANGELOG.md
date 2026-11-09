@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A `\\` in a prose label, outside mathematics and braces, breaks it into rows
+  centered on the widest, a `\baselineskip` apart, with `\\[6pt]` adding
+  space as in LaTeX. The fragment's baseline is the first row's, so a
+  two-line label aligns with one-line neighbours by its first line. Before, TeX
+  dropped the break and ran the lines together.
 - `EmptyRenderWarning` reports normalized SVGs with no graphical elements
   outside definitions, including cached renders. It flags shading-only drawings
   dropped by dvisvgm; callers can promote it to an error or suppress it for
