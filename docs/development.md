@@ -41,8 +41,9 @@ uv run python examples/figure_labels.py --cache-dir .cache/vectex
 ```
 
 Each writes into `examples/out/`, which is ignored by git, and `--output-dir`
-sends the output elsewhere. `uv sync --all-extras` adds `cairosvg`, which the
-`--png` flag needs; the package itself never rasterizes.
+sends the output elsewhere. `bloch_sphere.py --png` also rasterizes the
+picture with `cairosvg`, which `uv sync --all-extras` installs; the package
+itself never rasterizes.
 
 They are also tests. `tests/test_examples.py` runs every script in `examples/`
 and calls the `build()` each one exposes, gated behind

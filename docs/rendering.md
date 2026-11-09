@@ -17,7 +17,8 @@ fragment = vectex.render(
 
 Built-in engine names are `pdflatex`, `xelatex`, and `lualatex`; the
 built-in converter is `dvisvgm`. Applications may instead supply objects that
-implement Vectex's public `Compiler` and `Converter` protocols.
+implement VecTeX's public `Compiler` and `Converter` protocols; see
+[Custom components](#custom-components).
 
 ## Built-in pipeline
 
@@ -25,14 +26,16 @@ The bundled pathway compiles each source page to PDF and converts it with
 `dvisvgm`, which reads PDF through MuPDF's `mutool` or a Ghostscript older than
 10.01. With a newer Ghostscript and no `mutool`, dvisvgm exits with status 252
 and the render raises `ConversionError`; install `mutool` (`mupdf-tools` on
-Debian and Ubuntu). It is the only built-in converter pathway; applications that need a
-different intermediate format or SVG converter can provide their own
-`Compiler` and `Converter` implementations.
+Debian and Ubuntu). It is the only built-in converter pathway; applications
+that need a different intermediate format or SVG converter can provide their
+own [components](#custom-components).
 
 For inline or prose TeX bodies, VecTeX derives `fragment.baseline` from the
 measured height and depth of the typeset box. Display and other vertical bodies
 cannot be measured in that box and therefore have no baseline unless the caller
-supplies `baseline=` explicitly.
+supplies `baseline=` explicitly ([Fragments](fragments.md) gives its units).
+Under a document class other than `standalone`, no body is measured, inline
+ones included.
 
 To make executable locations explicit, pass a mapping keyed by the component
 name:
@@ -50,9 +53,11 @@ fragment = vectex.render(
 ```
 
 Arguments are sequences, never shell command strings. VecTeX does not invoke a
-shell. A failed command or timeout raises a structured `CompilationError` or
+shell. `timeout` (30 seconds by default) limits each external process
+separately, TeX and then dvisvgm, and is part of neither the cache key nor the
+ids. A failed command or timeout raises a structured `CompilationError` or
 `ConversionError` containing the command context: `argv`, `returncode`,
-`stdout`, `stderr`, and `timed_out`.
+`stdout`, `stderr`, and `timed_out`. [Errors](#errors) lists every exception.
 
 The message of a TeX failure leaves out the banner and package list and leads
 with the first TeX error and the context TeX prints for it. When the error lies
@@ -120,9 +125,10 @@ heading = vectex.render(r"\[\sum_i x_i\]")
 ```
 
 `$...$` marks inline mathematics and `\[...\]` marks display mathematics.
-Prefer `\[...\]` to the plain-TeX `$$...$$` spelling. `amsmath` is loaded
-automatically, so complete display environments can be used directly and inner
-environments can be given their normal TeX context:
+Prefer `\[...\]` to the plain-TeX `$$...$$` spelling. The default preamble
+loads `amsmath`, so complete display environments can be used directly and
+inner environments can be given their normal TeX context; a custom `preamble`
+must load `amsmath` itself:
 
 ```python
 aligned = vectex.render(r"\[\begin{aligned}a &= b \\ c &= d\end{aligned}\]")
@@ -141,17 +147,25 @@ Adjacent display blocks such as `\[a\]\[b\]` render as one cropped stack.
 Each row uses display-style mathematics and is centered within the widest row;
 the gap between row boxes is the document's `\abovedisplayskip`. Both `\[...\]`
 and `$$...$$` work, including mixed sequences and intervening comments. A single
-display retains its existing framing. Display stacks have no measured baseline.
-Use `align*` for alignment points, or `render_many()` for separate fragments.
+display is typeset in display style and cropped to its width. Displays, single
+or stacked, have no measured baseline. Use `align*` for alignment points, or
+`render_many()` for separate fragments.
 This framing applies to a whole sequence of display blocks; bodies that mix
 prose and displays are passed through to TeX.
 
-By default, TeX uses a zero-border `standalone` document cropped to the content
-and loads `amsmath`. A nonempty `preamble` replaces the entire default and must
-contain `\documentclass`; `preamble=r"\documentclass{article}"` therefore
-produces a full page intentionally. Use `size_pt=7` for a semantic font size or
-`scale=0.7` for direct geometric scaling. They are alternatives, as are
-`preamble` and `extra_packages`.
+The default preamble loads the `standalone` class and `amsmath`. A nonempty
+`preamble` replaces it entirely and must contain `\documentclass`. With
+`standalone`, VecTeX adds the `preview` package and crops every page tightly to
+what TeX typesets, so a `border=` class option has no effect. Any other class,
+such as `preamble=r"\documentclass{article}"`, produces full pages, and then no
+fragment has a measured baseline.
+
+`size_pt=7` scales the fragment by 7 over the class's nominal size: 10 pt, or
+the size a `\documentclass` option such as `11pt` names. It is a geometric
+scale, not a TeX font size: TeX still typesets at the class size, so TikZ
+lengths and line widths shrink along with the text. `scale=0.7` gives the
+factor directly. The two are alternatives, as are `preamble` and
+`extra_packages`.
 
 ## TikZ pictures
 
@@ -170,7 +184,7 @@ needs `\usetikzlibrary`, `\pgfplotsset`, or package options requires a complete
 `preamble` — which replaces the default and must contain `\documentclass`:
 
 ```python
-PREAMBLE = r"""\documentclass[border=2pt]{standalone}
+PREAMBLE = r"""\documentclass{standalone}
 \usepackage{tikz}
 \usepackage{amsmath}
 \usetikzlibrary{arrows.meta}"""
@@ -219,8 +233,9 @@ It does not add shading support to the converter.
 
 ## Batches and persistent cache
 
-`render_many()` typesets all requested sources as separately cropped pages in
-one compiler process and converts them in one dvisvgm process:
+`render_many()` typesets the sources as separately cropped pages, with one
+compiler process and one dvisvgm process per compilation group; plain strings
+all share one group:
 
 ```python
 labels = vectex.render_many([r"$\omega_c$", r"$E_{\rm zpf}$", "input"])
@@ -243,51 +258,139 @@ labels = vectex.render_many(
 )
 ```
 
+An item's options merge with the batch's by these rules:
+
+- `None` means "take the batch value", so an item cannot clear a batch
+  `color`, `baseline`, or `id_prefix`; render it in a call of its own instead.
+- Setting either `scale` or `size_pt` on an item replaces the batch pair, so a
+  batch `size_pt` and an item `scale` do not collide.
+- A batch `id_prefix` gets the suffix `-{index}`, the item's input position,
+  when the batch has more than one item: `labels-0-root`, `labels-1-root`. A
+  batch of one keeps it as given, `labels-root`. An item's own `id_prefix` is
+  used verbatim.
+
 `render()` accepts a `RenderItem` too, so one record can describe a label
 whether it is rendered alone or as part of a batch. `cache_dir`, `refresh`, and
 `unique_ids` describe how a call is executed rather than what it produces, and
 stay on the call.
 
 Enable the opt-in disk cache with `cache_dir=".cache"` or the
-`VECTEX_CACHE_DIR` environment variable. A second process can reuse a valid
-entry without compiling or converting again; executable version probes still
-run once per process. Records are checksummed and
-atomically replaced; corrupt or partial records become cache misses.
+`VECTEX_CACHE_DIR` environment variable. Once set, the variable applies to
+every call without its own `cache_dir`, and to the `vectex` command, so
+`unique_ids=True` and custom components without `identity()` raise
+`ConfigurationError` there too. A second process can reuse a valid entry
+without compiling or converting again; executable version probes still run
+once per process. Records are checksummed and atomically replaced; corrupt or
+partial records become cache misses.
 
-Cache keys cover the source, the options, and the identity of the installed
-tools: built-in components report the resolved path and reported version of
-their executable, so records compiled before a TeX or dvisvgm upgrade are not
-served afterwards. Custom compiler and converter objects can also use the cache
-if each provides a no-argument `identity()` method returning a nonempty string.
-Named built-in components and identified custom objects may be mixed.
-The identity must uniquely identify the implementation, its version, and all
-output-affecting configuration not already passed as render options, including
-any external tool versions it relies on. It must be stable across instances and
-processes, and must change when that implementation or configuration changes:
-
-```python
-class MyCompiler:
-    # name and compile(request) implement the Compiler protocol.
-    def identity(self) -> str:
-        return "my-project-compiler:v2;template=paper-2026"
-```
-
-Missing identity methods or non-string/empty results raise `ConfigurationError`
-before compilation when caching is enabled. With caching disabled, the original
-compiler and converter protocols suffice. Custom batch rendering still requires
-`compile_many()` and `convert_many()` on the respective components.
+Cache keys cover the source, the render options, the executable overrides, and
+the identity of each component. A built-in component's identity is the
+resolved path of its executable and the first line of its `--version` output,
+so records compiled before a TeX or dvisvgm upgrade are not served afterwards.
+Nothing else about the installation is checked: an updated LaTeX package,
+class, or font, a new `mutool`, or a new Ghostscript leaves the keys unchanged,
+so after one pass `refresh=True` or clear the cache. The timeout is not part of
+the key.
 
 Enabling the cache, taking a cache hit, or refreshing a record leaves the SVG
 IDs and serialization unchanged for the same rendering inputs and tool output.
-Pass `refresh=True` to recompile and replace one record without discarding the
-rest, or call `vectex.clear_cache(".cache")` to remove all versioned VecTeX
-entries.
+`refresh=True` recompiles and replaces the records of every item in the call
+without discarding the rest, and does nothing without a cache.
+`vectex.clear_cache(".cache")` removes all versioned VecTeX entries and returns
+how many it removed.
 
 The CLI exposes the same render-cache controls:
 
 ```console
 vectex '$E = mc^2$' --cache-dir .vectex-cache
 vectex '$E = mc^2$' --cache-dir .vectex-cache --refresh
+```
+
+## Custom components
+
+An object passed as `engine=` or `converter=` replaces the built-in component.
+A compiler has a `name` and `compile(request)`, which takes a `CompileRequest`
+and returns a `CompilationResult`; a converter has a `name` and
+`convert(request)`, which takes a `ConvertRequest` and returns a
+`ConversionResult` naming the SVG file it wrote. A compilation group of more
+than one item, in `render_many()`, also needs:
+
+- `compile_many(requests)`, returning one `CompilationResult` for the whole
+  group, with `page_count` set to the number of requests and, where the
+  compiler measures them, `baseline_ratios`: for each page, the baseline's
+  distance from the top as a fraction of the page height, or `None`;
+- `convert_many(request)`, returning one `ConversionResult` per page, in page
+  order.
+
+An empty `CompileRequest.preamble` means the caller passed none, and the
+component should use its own default. `request.executable` is the
+`executable_overrides` entry keyed by the component's `name`, or `None`. A
+converter may set `data-baseline` on the root `<svg>` of its output, as a
+distance below the top of the view box in its user units; it takes precedence
+over `baseline_ratios`, and a caller's `baseline=` over both.
+
+TexText knows only the built-in engine names, so a compiler with any other name
+needs `textext_compatible=False`. Custom components can also use the cache if
+each provides a no-argument `identity()` method returning a nonempty string.
+Named built-in components and identified custom objects may be mixed. The
+identity must uniquely identify the implementation, its version, and all
+output-affecting configuration not already passed as render options, including
+any external tool versions it relies on. It must be stable across instances and
+processes, and must change when that implementation or configuration changes.
+Missing identity methods or non-string/empty results raise `ConfigurationError`
+before compilation when caching is enabled.
+
+This compiler wraps the built-in one to supply a house preamble wherever the
+caller passes none, and identifies itself by that preamble and the `pdflatex`
+version:
+
+```python
+import dataclasses
+import subprocess
+from collections.abc import Sequence
+
+import vectex
+
+HOUSE_PREAMBLE = r"""\documentclass{standalone}
+\usepackage{amsmath}
+\usepackage{bm}"""
+
+
+class HouseCompiler:
+    name = "house-pdflatex"
+
+    def __init__(self) -> None:
+        self._tex = vectex.TeXCompiler("pdflatex")
+        version = subprocess.run(
+            ["pdflatex", "--version"], capture_output=True, text=True, check=True
+        ).stdout.splitlines()[0]
+        self._identity = f"house-pdflatex 1|{version}|{HOUSE_PREAMBLE}"
+
+    def compile(self, request: vectex.CompileRequest) -> vectex.CompilationResult:
+        return self.compile_many([request])
+
+    def compile_many(
+        self, requests: Sequence[vectex.CompileRequest]
+    ) -> vectex.CompilationResult:
+        return self._tex.compile_many(
+            [
+                dataclasses.replace(r, preamble=r.preamble or HOUSE_PREAMBLE)
+                for r in requests
+            ]
+        )
+
+    def identity(self) -> str:
+        return self._identity
+
+
+house = HouseCompiler()
+label = vectex.render(r"$\bm{n}$", engine=house, textext_compatible=False)
+labels = vectex.render_many(
+    [r"$\bm{k}$", r"$\bm{q}$"],
+    engine=house,
+    textext_compatible=False,
+    cache_dir=".cache",
+)
 ```
 
 ## TexText compatibility
@@ -300,6 +403,10 @@ editing in TexText. Pass `textext_compatible=False` to omit these attributes.
 reuse a shared preamble file, also provide `textext_preamble_file` with a path
 that will be available on the editing machine.
 
+`textext_alignment`, `"middle center"` by default, is written to
+`textext:alignment` as given; VecTeX checks only that it is nonempty. TexText's
+own values run from `"top left"` to `"bottom right"`.
+
 VecTeX tests the TexText metadata and detection contract. A complete
 Inkscape/TexText GUI round trip remains an optional system-level integration
 check rather than a library requirement.
@@ -307,14 +414,41 @@ check rather than a library requirement.
 ## Trust boundary
 
 LaTeX is not a sandbox. VecTeX disables TeX shell escape for its
-built-in TeX engines, but trusted source may still read files or consume
+built-in TeX engines, but TeX source may still read files or consume
 resources according to compiler capabilities. Use an OS or container sandbox
 when processing untrusted input.
 
 The SVG normalizer rejects scripts, event handlers, external resources,
-animation, document stylesheets, unresolved references, and other unsafe or
-non-portable constructs.
+animation, document stylesheets and `class` attributes, unresolved references,
+and other unsafe or non-portable constructs.
 CSS escapes and comments in styles or resource-bearing presentation attributes
 are unsupported and rejected, as is `xml:base`. References are checked before
 unused definitions are removed. Viewports and scaled geometry must be finite,
-and an explicit `id_prefix` must be nonempty.
+and an explicit `id_prefix` must be a valid id prefix, as
+[Fragments](fragments.md#portability) describes.
+
+## Errors
+
+Every VecTeX error derives from `VectexError`, so `except vectex.VectexError`
+catches them all:
+
+| Exception | Also a | Raised when |
+| --- | --- | --- |
+| `ConfigurationError` | `ValueError` | an option is invalid, or a custom component does not follow the protocol |
+| `MissingExecutableError` | `FileNotFoundError` | a compiler or converter executable cannot be found |
+| `CompilationError` | | TeX exits nonzero, times out, or writes no PDF |
+| `ConversionError` | | dvisvgm exits nonzero, times out, or writes no SVG |
+| `InvalidSVGError` | `ValueError` | the normalizer cannot use the converter's SVG: for example, it does not parse, has no usable viewport, or has a duplicate id or an unresolved reference |
+| `UnsafeSVGError` | `ValueError` | the normalizer finds unsafe content in the converter's SVG: for example, a script, a stylesheet or `class` attribute, or an external reference |
+| `UnsupportedBackendError` | `ImportError` | `to_svg_py()` or `to_drawsvg()` is called without its extra installed |
+
+`MissingExecutableError` is neither a `CompilationError` nor a
+`ConversionError`, so catching those misses it; its `tool` and `executable`
+name what was looked for. `CompilationError` and `ConversionError` carry
+`argv`, `returncode` (`None` after a timeout or a missing output file),
+`stdout`, `stderr`, `timed_out`, and `stage`, which is `"compilation"` or `"conversion"`.
+
+`EmptyRenderWarning` is a warning, not an error: the fragment is still returned
+(see [Shadings are not converted](#shadings-are-not-converted)). The `vectex`
+command exits with status 2 for a `ConfigurationError` and status 1 for any
+other VecTeX error.

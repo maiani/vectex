@@ -11,14 +11,16 @@ to applications that manage their own editing workflow.
 
 ## Related projects
 
-`vectex` is developed alongside [FigWorks](https://github.com/maiani/figworks),
-which composes multi-panel figures, and
-[VecView](https://github.com/maiani/vecview), which draws layered 3D schematics
-as SVG. The three form a suite for publication figures, and each is usable on its
-own.
+VecTeX is developed alongside [FigWorks](https://github.com/maiani/figworks),
+which composes multi-panel figures, and two other producers of editable SVG:
+[VecView](https://github.com/maiani/vecview) (layered 3D schematics) and
+[VecWire](https://github.com/maiani/vecwire) (circuit schematics). All four
+share one premise: figures generated from code, with stable ids and
+byte-identical output, that stay editable in Inkscape.
 
-`vectex` depends on neither. A composition layer needs only `to_svg_document()`,
-so the integration costs no import in either direction.
+VecTeX does not depend on any of them. A composition tool needs only
+`VectexFragment.to_svg_document()`, so the integration costs no import in either
+direction, and VecTeX works the same against any destination that accepts SVG.
 
 ## Install
 
@@ -38,6 +40,22 @@ python -m pip install 'vectex[all]'
 
 `svg.py` is imported as `svg`; `drawsvg` is imported as `drawsvg`.
 
+Rendering also needs:
+
+- a TeX engine on `PATH`: `pdflatex`, `xelatex`, or `lualatex`;
+- the `standalone` class and the `preview` and `amsmath` packages;
+- `dvisvgm` on `PATH`. It reads PDF through MuPDF's `mutool` or a Ghostscript
+  older than 10.01, so with a current Ghostscript install `mutool` too.
+
+TeX Live and MiKTeX ship all of the TeX pieces. On Debian and Ubuntu,
+`texlive-latex-extra` brings `standalone` and, through its dependency
+`preview-latex-style`, `preview`:
+
+```console
+sudo apt install texlive-latex-extra dvisvgm mupdf-tools
+sudo apt install texlive-xetex texlive-luatex   # only for xelatex and lualatex
+```
+
 ## Quick start
 
 ```python
@@ -55,9 +73,9 @@ The standard pipeline is:
 source -> TeX -> PDF -> dvisvgm -> SVG -> normalized <g>
 ```
 
-Built-in components discover their executables from `PATH`. For normal use,
-install a supported TeX engine plus `dvisvgm`; see [Rendering](rendering.md)
-for explicit executable paths and other configuration.
+Built-in components discover their executables from `PATH`; see
+[Rendering](rendering.md) for explicit executable paths and other
+configuration.
 
 ## Guarantees
 

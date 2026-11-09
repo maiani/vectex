@@ -29,12 +29,18 @@ VecTeX is on PyPI and needs Python 3.12 or newer:
 python -m pip install vectex
 ```
 
-Rendering also needs a TeX engine (`pdflatex`, `xelatex`, or `lualatex`) and
-`dvisvgm` on `PATH`; TeX Live and MiKTeX ship both. dvisvgm reads PDF through
-MuPDF's `mutool` or a Ghostscript older than 10.01, so with a current
-Ghostscript install `mutool` too (`mupdf-tools` on Debian and Ubuntu). The
-optional object-model
-adapters install with an extra:
+Rendering also needs, on `PATH`, a TeX engine (`pdflatex`, `xelatex`, or
+`lualatex`) with the `standalone` class and the `preview` and `amsmath`
+packages, and `dvisvgm`; TeX Live and MiKTeX ship all of them. dvisvgm reads PDF
+through MuPDF's `mutool` or a Ghostscript older than 10.01, so with a current
+Ghostscript install `mutool` too. On Debian and Ubuntu:
+
+```bash
+sudo apt install texlive-latex-extra dvisvgm mupdf-tools
+sudo apt install texlive-xetex texlive-luatex   # only for xelatex and lualatex
+```
+
+The optional object-model adapters install with an extra:
 
 ```bash
 python -m pip install 'vectex[svg-py]'   # import svg
@@ -66,20 +72,23 @@ input again produces the same bytes.
 
 TeX input is always a literal document body, the convention TexText uses:
 `$...$` marks inline mathematics, `\[...\]` display mathematics, and everything
-else is prose. Complete environments such as `align*` work directly. `amsmath`
-is loaded by default, so `\text{...}` works in math.
+else is prose. Complete environments such as `align*` work directly. The
+default preamble loads `amsmath`, so `\text{...}` works in math.
 Adjacent displays such as `r"\[E_0=-\Delta/2\]\[E_1=\Delta/2\]"` form one
 cropped stack of centered rows; use `render_many()` for separate fragments.
 
-The default template is a zero-border `standalone` page cropped to each
-fragment. `extra_packages=("bm",)` adds `\usepackage` lines; a nonempty
-`preamble` replaces the whole preamble and must contain `\documentclass`
-(`preamble=r"\documentclass{article}"` restores full-page geometry). The two
-options are mutually exclusive.
+The default preamble is the `standalone` class with `amsmath`, and
+`extra_packages=("bm",)` adds `\usepackage` lines to it. A nonempty `preamble`
+replaces the whole preamble instead: it must contain `\documentclass`, and must
+load `amsmath` itself if the source needs it. The two options are mutually
+exclusive. With `standalone`, every fragment is cropped tightly to what TeX
+typesets, so a `border=` class option has no effect; any other class, such as
+`preamble=r"\documentclass{article}"`, gives full pages and no baseline.
 
-Size with `size_pt=7` for a target font size, or the lower-level `scale=0.7`;
-passing both is an error. TeX sizing is resolved against the document class
-(10 pt by default).
+`size_pt=7` scales a fragment so that the class's nominal size (10 pt unless a
+class option such as `11pt` says otherwise) comes out at 7 pt; `scale=0.7`
+scales it directly, and passing both is an error. Both are geometric: TeX still
+typesets at the class size, and TikZ lengths shrink with the text.
 
 Every call uses a fresh temporary directory and runs two stages:
 
@@ -99,14 +108,18 @@ vectex --input equation.tex --as-doc -o equation.svg
 printf '%s\n' '$E = mc^2$' | vectex - --as-doc > einstein.svg
 ```
 
-`--extra-package NAME` (repeatable) loads a package; `--preamble` or
-`--preamble-file preamble.tex` supplies a complete preamble, and the file form
-also records its absolute path for later TexText editing. `--cache-dir PATH`
-reuses render records, and `--refresh` recompiles the selected one.
-`--id-prefix`, `--size-pt`, `--engine`, and `--executable NAME=PATH` mirror the
-Python options. `vectex --help` lists everything; `vectex --version` reports the
-installed version. An invalid option exits with status 2 and usage text; a TeX
-error, a converter failure, or a missing tool exits with status 1.
+`-i`/`--input PATH` reads the source from a UTF-8 file. `--extra-package NAME`
+(repeatable) loads a package; `--preamble` or `--preamble-file preamble.tex`
+supplies a complete preamble, and the file form also records its absolute path
+for later TexText editing. `--cache-dir PATH` reuses render records, and
+`--refresh` recompiles the selected one. `--size-pt` or `--scale`, `--color`,
+`--id-prefix`, `--engine`, `--timeout`, and `--executable NAME=PATH`
+(repeatable) mirror the Python options. The converter, compiler and converter
+arguments, `baseline`, `unique_ids`, `textext_compatible`, `textext_alignment`,
+and batches have no command-line form. `vectex --help` lists everything;
+`vectex --version` reports the installed version. An invalid option exits with
+status 2 and usage text; a TeX error, a converter failure, or a missing tool
+exits with status 1.
 
 ## TikZ pictures
 
@@ -212,37 +225,50 @@ fragment = vectex.render(
 ```
 
 Argument options are sequences, never shell strings, and VecTeX never uses
-`shell=True`. Nonzero exits and timeouts raise `CompilationError` or
-`ConversionError` carrying argv, return code, stdout, and stderr. A TeX
-failure's message is the TeX error and its context rather than the whole log,
-and in a batch it names the source that failed, as in
-`TeX error in source 2 of 3, '$\\foo$': Undefined control sequence.`; the
-full log stays in `stdout`. Applications
-may implement the `Compiler` and `Converter` protocols and pass component
-objects instead of built-in names.
+`shell=True`. `timeout` limits each external process separately, TeX and then
+dvisvgm, and enters neither the cache key nor the ids. Nonzero exits and
+timeouts raise `CompilationError` or `ConversionError` carrying argv, return
+code, stdout, and stderr. A TeX failure's message is the TeX error and its
+context rather than the whole log, and in a batch it names the source that
+failed, as in `TeX error in source 2 of 3, '$\\foo$': Undefined control sequence.`;
+the full log stays in `stdout`. A missing executable raises
+`MissingExecutableError`, which is not a `CompilationError`; every VecTeX
+error derives from `VectexError`, and the
+[rendering guide](https://github.com/maiani/vectex/blob/v0.4.1/docs/rendering.md#errors)
+lists them. Applications may implement the `Compiler` and `Converter` protocols
+and pass
+[component objects](https://github.com/maiani/vectex/blob/v0.4.1/docs/rendering.md#custom-components)
+instead of built-in names.
 
 ## Batch rendering and disk cache
 
 `render_many([a, b, ...])` shares one compiler and one `dvisvgm` invocation
 while preserving each expression's crop and baseline. A source may also be a
 `RenderItem` carrying any option that shapes its fragment; options left as
-`None` take the batch value. Items that can share a compilation are grouped, so
-labels differing only in size still cost one invocation, while an item with its
-own preamble or engine forms its own group. Fragments come back in input order.
-`render()` also accepts a `RenderItem`.
+`None` take the batch value
+([merge rules](https://github.com/maiani/vectex/blob/v0.4.1/docs/rendering.md#batches-and-persistent-cache)).
+Items that can share a compilation are grouped, so labels differing only in
+size still cost one invocation, while an item with its own preamble or engine
+forms its own group. Fragments come back in input order. `render()` also
+accepts a `RenderItem`.
 
-The persistent cache is enabled with `cache_dir=` or `VECTEX_CACHE_DIR`. Entries
-are keyed by every output-driving option and by the identity of the installed
-tools (resolved path and reported version for built-in components), so records
-are not reused across a TeX or
-`dvisvgm` upgrade. Entries are checksummed and written atomically, and corrupt
-ones are treated as misses. `refresh=True` recompiles one record, and
-`vectex.clear_cache(directory)` removes only Vectex's records and returns how
-many it removed. Custom component objects support caching through an optional
-`identity()` method returning a nonempty string that identifies their
-implementation, version, and output-affecting configuration. Both components
-must be named built-ins or provide this method. Enabling caching or refreshing
-a record does not change SVG IDs or serialization.
+The persistent cache is enabled with `cache_dir=` or the `VECTEX_CACHE_DIR`
+environment variable; once the variable is set, every call and the `vectex`
+command use the cache. Entries are keyed by the render options, executable
+overrides included, and by each tool's identity: for a built-in component, the
+executable's resolved path and the first line of its `--version` output. A TeX
+or `dvisvgm` upgrade therefore misses old records, but an update to a LaTeX
+package, class, or font, to `mutool`, or to Ghostscript does not; pass
+`refresh=True` or call `vectex.clear_cache(directory)` after one. Entries are
+checksummed and written atomically, and corrupt ones are treated as misses.
+
+`refresh=True` recompiles every item of the call and is ignored without a
+cache. `clear_cache()` removes only VecTeX's records and returns how many it
+removed. A custom component is cached only if it has an `identity()` method
+([custom components](https://github.com/maiani/vectex/blob/v0.4.1/docs/rendering.md#custom-components));
+with a cache enabled, by either route, a component without one and
+`unique_ids=True` raise `ConfigurationError`. Enabling caching or refreshing a
+record does not change SVG IDs or serialization.
 
 ## Fragment guarantees
 
@@ -255,26 +281,35 @@ A successful render returns exactly one SVG `<g>` root with:
 - normalized width, height, view box, scale, and measurable baseline;
 - TeX's default black, in fills and strokes, as `currentColor`, so a label
   takes the CSS `color` of where it is placed -- or `color=` at render time --
-  rules included, while parts coloured in TeX keep their colour;
+  rules included, while parts given another colour in TeX keep it (an explicit
+  `black` cannot be told from the default and follows too);
 - deterministic repeated serialization;
 - a VecTeX `<metadata>` child with format version, source, engine, converter,
   geometry, and preamble/options;
 - TexText edit attributes unless disabled.
 
-Identical render inputs serialize identically, and changed output-driving
-inputs get a different namespace. `id_prefix="einstein"` names the outer group
-`einstein-root` and rewritten definitions `einstein-0`, …; the CLI spells it
-`--id-prefix einstein`. `render_many(..., id_prefix="labels")` suffixes the
-prefix by input position. Use `unique_ids=True` when embedding the same render
-more than once in one SVG.
+Identical render inputs serialize identically. Without `id_prefix`, the id
+prefix is hashed from the inputs that shape the output: the source, preamble or
+extra packages, engine and converter names and arguments, `scale` or `size_pt`,
+`baseline`, `color`, and the TexText options. The timeout, executable
+overrides, cache settings, and installed tools do not enter it.
+`id_prefix="einstein"` names the outer group `einstein-root` and rewritten
+definitions `einstein-0`, …; the CLI spells it `--id-prefix einstein`.
+`render_many(..., id_prefix="labels")` suffixes the prefix by input position.
+To embed the same render more than once in one SVG, give each copy its own
+`id_prefix`. `unique_ids=True` draws a random prefix instead, so its output
+differs on every run, and it cannot be combined with `id_prefix` or a disk
+cache.
 
 ## Security and trust assumptions
 
 The XML parser disables DTD loading, entity resolution, network access,
 recovery, comments, and processing instructions. Normalization rejects scripts,
-`foreignObject`, SVG animation, event handlers, `<style>` elements, CSS imports,
-external hrefs and URLs, duplicate ids, and unresolved local references, so a
-fragment carries no active content and no dependency on destination CSS.
+`foreignObject`, SVG animation, event handlers, `<style>` elements, `class`
+attributes, CSS imports, escapes, and comments, `xml:base`, external hrefs and
+URLs, duplicate ids, and unresolved local references, so a fragment carries no
+active content and no dependency on destination stylesheets beyond the `color`
+it inherits.
 
 LaTeX is a powerful program, not a sandbox. VecTeX passes `-no-shell-escape` to
 the built-in engines, but a malicious source or compiler option can still read
@@ -299,7 +334,8 @@ every break is listed under `Changed` or `Removed` in
 the surface above for the 1.x series.
 
 **Output stability** is a separate and stronger promise: identical render inputs
-serialize identically (see [Fragment guarantees](#fragment-guarantees)). Treat a
+serialize identically (see [Fragment guarantees](#fragment-guarantees)). With
+the same VecTeX version and the same TeX and dvisvgm installation, treat a
 change in bytes for unchanged inputs as a bug.
 
 **Supported platforms.** VecTeX is pure Python driving an external TeX
@@ -350,8 +386,9 @@ skip would look like a pass.
 VecTeX is developed alongside [FigWorks](https://github.com/maiani/figworks),
 which composes multi-panel figures, and two other producers of editable SVG:
 [VecView](https://github.com/maiani/vecview) (layered 3D schematics) and
-[VecWire](https://github.com/maiani/vecwire) (circuit schematics). All four share one premise: figures generated from code,
-with stable ids and byte-identical output, that stay editable in Inkscape.
+[VecWire](https://github.com/maiani/vecwire) (circuit schematics). All four
+share one premise: figures generated from code, with stable ids and
+byte-identical output, that stay editable in Inkscape.
 
 VecTeX does not depend on any of them. A composition tool needs only
 `VectexFragment.to_svg_document()`, so the integration costs no import in either
@@ -359,9 +396,10 @@ direction, and VecTeX works the same against any destination that accepts SVG.
 
 ## Documentation
 
-- [Rendering](https://github.com/maiani/vectex/blob/v0.4.1/docs/rendering.md): the pipeline, baselines, TexText contract, and
-  trust policy
-- [Fragments](https://github.com/maiani/vectex/blob/v0.4.1/docs/fragments.md): placement, anchors, and caller integration
+- [Rendering](https://github.com/maiani/vectex/blob/v0.4.1/docs/rendering.md): the pipeline, baselines, batches and cache,
+  custom components, TexText contract, trust policy, and errors
+- [Fragments](https://github.com/maiani/vectex/blob/v0.4.1/docs/fragments.md): placement, anchors, ids, colour, metadata, and
+  caller integration
 - [Development](https://github.com/maiani/vectex/blob/v0.4.1/docs/development.md): toolchain and releases
 
 Build the site locally with `uv run zensical build`.

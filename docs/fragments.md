@@ -15,8 +15,20 @@ The public fields are `source`, `engine`, `converter`, `scale`, `width`,
 `height`, `view_box`, and `baseline`. For box-compatible inline and prose TeX,
 the baseline is derived from measured height and depth; it is expressed
 downward from the fragment's top edge and scales with the fragment. Display and
-other vertical TeX bodies have `baseline=None` unless the caller supplies one
-explicitly.
+other vertical TeX bodies, and every body under a document class other than
+`standalone`, have `baseline=None` unless the caller supplies one explicitly.
+
+A caller's `baseline=` replaces any measured baseline. It is in TeX points
+below the top of the cropped box at scale 1, and is multiplied by the effective
+scale like the rest of the geometry:
+
+```python
+fragment = vectex.render("$x$", size_pt=20, baseline=5)
+fragment.baseline  # 10.0: 5 pt at scale 2
+```
+
+It must be a finite number but is not checked against the box, so a value
+outside it is kept as given.
 
 ## Placing a fragment
 
@@ -29,8 +41,7 @@ what `to_svg_py()` and `to_drawsvg()` produce.
 Those two wrappers can also place the label for you. `x` and `y`, in the
 wrapper's unit, are where one point of its box goes: `anchor` names it across
 (`"start"`, `"middle"`, `"end"`) and `valign` down (`"top"`, `"middle"`,
-`"bottom"`, `"baseline"`). By default the top-left corner goes to the origin,
-as before:
+`"bottom"`, `"baseline"`). By default the top-left corner goes to the origin:
 
 ```python
 label = vectex.render(r"$E = mc^2$", size_pt=9)
@@ -60,10 +71,11 @@ intact when TexText compatibility is needed.
 `to_svg()` returns the deterministic canonical serialization. `to_lxml()`
 parses and returns a fresh, mutable `lxml` group every time, so appending or
 editing the returned element cannot change the original fragment.
-`to_svg_document()` wraps the group in a complete standalone SVG document (XML
-header, `<svg>` root, `width`, `height`, and `viewBox`) that can be opened or
-served directly, and `write_svg_document(path)` writes that same document to a
-file; neither needs an object-model backend.
+`to_svg_document()` wraps the group in a complete standalone SVG document (an
+XML header and an `<svg>` root whose `width` and `height` are in pt and whose
+`viewBox` spans the fragment) that can be opened or served directly, and
+`write_svg_document(path)` writes that same document to a file; neither needs
+an object-model backend.
 
 The same two forms are available from the command line: `vectex '$E = mc^2$'`
 prints the fragment, while `vectex '$E = mc^2$' --as-doc` prints a standalone
@@ -85,18 +97,32 @@ document built from them compares and deduplicates as plain `svg.py` would.
 
 VecTeX copies only the definitions required by visible SVG content, in the
 order that content first uses them whatever order the converter wrote, and
-rewrites local IDs and references to a deterministic prefix derived from all
-output-driving inputs. Identical calls therefore serialize identically. Use
-`unique_ids=True` when inserting the same render more than once into one SVG,
-or provide `id_prefix` to control the namespace. An explicit prefix passed to
-`render_many` receives an input-position suffix.
+rewrites local IDs and references to one prefix: the outer group is
+`<prefix>-root`, the group inside it `<prefix>-viewport`, and every other id
+`<prefix>-0`, `<prefix>-1`, … in document order.
 
-The prefix also names the outer group: `id_prefix="einstein"` produces
-`id="einstein-root"`. The CLI accepts the same value through
-`--id-prefix einstein`.
+Without `id_prefix`, the prefix is `vx` and twelve hex digits hashed from the
+inputs that shape the output: the source, `preamble` or `extra_packages`, the
+engine and converter names, `compiler_args` and `converter_args`, `scale` or
+`size_pt`, `baseline`, `color`, and the TexText options. The timeout,
+executable overrides, cache settings, and installed tools do not enter it;
+overrides and tool identity only decide whether a cached record is reused.
+Identical calls therefore serialize identically.
 
-The fragment origin is its cropped top-left corner, allowing free placement
-through a wrapper transform in `svg.py`, drawsvg, or raw SVG.
+An explicit `id_prefix` starts with a letter or underscore and continues with
+letters, digits, `_`, `.`, or `-` (`^[A-Za-z_][A-Za-z0-9_.-]*$`); anything else
+raises `ConfigurationError`. `id_prefix="einstein"` produces
+`id="einstein-root"`, and the CLI accepts the same value through
+`--id-prefix einstein`. In a `render_many` batch of more than one item, a batch
+prefix gets an input-position suffix
+([Rendering](rendering.md#batches-and-persistent-cache) has the rules).
+
+Ids must be unique within a document, so a render inserted more than once into
+one SVG needs a different prefix for each copy. Give each copy its own
+`id_prefix`. `unique_ids=True` also works, but it draws a random prefix, so the
+output changes on every run and a build is no longer byte-identical; it cannot
+be combined with `id_prefix` or with a disk cache, including one enabled
+through `VECTEX_CACHE_DIR`, and either raises `ConfigurationError`.
 
 ## Colour
 
@@ -120,12 +146,44 @@ batch of labels in different colours is still one TeX run.
 Parts coloured in the TeX source keep their colour: with
 `extra_packages=("xcolor",)`, `\color{red}` or `\textcolor[HTML]{1F5FA8}{...}`
 paints exactly what it covers, rules included, and the rest follows the label's
-colour. Set colour with `color`, not `fill`: the label's own `currentColor`
-fill takes precedence over a `fill` on the group around it.
+colour. An explicit black, such as `\textcolor{black}{...}`, cannot be told
+apart from TeX's default and follows the label's colour too; a near-black such
+as `\textcolor[HTML]{010101}{...}` stays as written. Set colour with `color`,
+not `fill`: the label's own `currentColor` fill takes precedence over a `fill`
+on the group around it.
 
-The metadata record contains the original source, render engine and converter,
-geometry, options, and format version. It supplements TexText-compatible
-attributes on the outer group rather than replacing them.
+## Metadata
+
+The outer group's first child is a `<metadata>` element holding one record in
+the namespace `https://vectex.dev/ns/metadata/1` (`vectex.VECTEX_NS`). For
+`vectex.render("$x$")` it reads, indented here:
+
+```xml
+<metadata>
+  <vectex:fragment baseline="4.28900384067024" converter="dvisvgm"
+      engine="pdflatex" height="4.29" scale="1" version="1"
+      viewBox="0 0 5.694 4.29" width="5.694">
+    <vectex:source>$x$</vectex:source>
+    <vectex:options>
+      <vectex:compiler encoding="json">{"args":[],"extra_packages":[],"preamble":"","size_pt":null}</vectex:compiler>
+      <vectex:converter encoding="json">{"args":[]}</vectex:converter>
+    </vectex:options>
+  </vectex:fragment>
+</metadata>
+```
+
+`version` is the format version, `vectex.METADATA_VERSION`, and `baseline` is
+present only when the fragment has one. The compiler options record the
+compiler arguments, the extra packages, the `preamble` as passed (empty for the
+default), and `size_pt`; the converter options record the converter arguments.
+`fragment.metadata` returns the same record as a new dictionary with the keys
+`version`, `source`, `engine`, `converter`, `scale`, `width`, `height`,
+`view_box`, `baseline` (`None` when absent), `compiler_options`, and
+`converter_options`.
+
+`color`, `id_prefix`, `timeout`, the TexText options, and executable overrides
+are not recorded. The record supplements the TexText-compatible attributes on
+the outer group rather than replacing them.
 
 TexText can preserve only a preamble *file path* in its compatibility
 attributes. VecTeX preserves the actual `preamble` content in its own metadata;

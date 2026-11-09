@@ -158,7 +158,7 @@ def main(
         str | None,
         typer.Option(
             "--color",
-            help="CSS colour for the label; parts coloured in TeX keep theirs.",
+            help="CSS colour for what TeX draws in its default black.",
         ),
     ] = None,
     id_prefix: Annotated[

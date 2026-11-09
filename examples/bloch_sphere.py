@@ -36,7 +36,7 @@ import vectex
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "out"
 
-PREAMBLE = r"""\documentclass[border=2pt]{standalone}
+PREAMBLE = r"""\documentclass{standalone}
 \usepackage{tikz}
 \usepackage{amsmath}
 \usetikzlibrary{arrows.meta}"""
