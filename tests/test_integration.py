@@ -68,6 +68,17 @@ def test_real_split_and_batch_match_individual_renders() -> None:
     assert [fragment.to_svg() for fragment in batch] == [
         fragment.to_svg() for fragment in individual
     ]
+
+
+def test_real_batch_of_more_than_nine_pages() -> None:
+    # dvisvgm numbers the pages of a 12-page batch 01..12, not 1..12.
+    if shutil.which("pdflatex") is None or shutil.which("dvisvgm") is None:
+        pytest.skip("pdflatex and dvisvgm are required")
+    sources = [f"$x_{{{index}}}$" for index in range(12)]
+    batch = vectex.render_many(sources)
+    assert [fragment.source for fragment in batch] == sources
+    # Two-digit subscripts are wider, so the pages were not mixed up.
+    assert batch[11].width > batch[9].width
     assert all(fragment.baseline is not None for fragment in batch)
 
 

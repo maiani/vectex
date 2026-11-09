@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -238,6 +239,43 @@ def test_dvisvgm_constructs_safe_argv(
     assert "--pdf" in result.argv
     assert "--no-fonts" in result.argv
     assert "--precision=5" in result.argv
+
+
+def _dvisvgm_output_name(pattern: str, page: int, pages: int) -> str:
+    """Expand %p as dvisvgm documents it: an explicit width, else that of %P."""
+
+    def expand(match: re.Match[str]) -> str:
+        width = int(match.group(1) or len(str(pages)))
+        return f"{page:0{width}d}"
+
+    return re.sub(r"%(\d?)p", expand, pattern)
+
+
+@pytest.mark.parametrize("pages", [3, 12, 105])
+def test_dvisvgm_batch_finds_every_page_it_names(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pages: int
+) -> None:
+    pdf = tmp_path / "document.pdf"
+    pdf.write_bytes(b"pdf")
+    compiled = CompilationResult(pdf, "pdf", "pdflatex", (), "", "", page_count=pages)
+    monkeypatch.setattr(
+        "vectex.converter.find_executable", lambda _tool, _exe: "/bin/dvisvgm"
+    )
+
+    def fake_run(argv, **_kwargs):
+        pattern = next(a for a in argv if a.startswith("--output="))[9:]
+        for page in range(1, pages + 1):
+            Path(_dvisvgm_output_name(pattern, page, pages)).write_text(
+                f'<svg viewBox="0 0 {page} 1"/>'
+            )
+        return completed(tuple(argv))
+
+    monkeypatch.setattr("vectex.converter.run_process", fake_run)
+    results = DvisvgmConverter().convert_many(ConvertRequest(compiled, tmp_path, 4))
+    assert len(results) == pages
+    assert [r.path.read_text() for r in results] == [
+        f'<svg viewBox="0 0 {page} 1"/>' for page in range(1, pages + 1)
+    ]
 
 
 def test_missing_executable(monkeypatch: pytest.MonkeyPatch) -> None:

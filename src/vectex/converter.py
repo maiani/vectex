@@ -71,8 +71,11 @@ class DvisvgmConverter:
         executable = find_executable(self.name, request.executable or self.name)
         if page_count < 1:
             raise ConfigurationError("compiled page_count must be positive")
+        # dvisvgm pads %p to as many digits as the page count has, so page 1
+        # of 12 is document-01.svg. An explicit width names both sides alike.
+        digits = len(str(page_count))
         output_pattern = request.workdir / (
-            "document-%p.svg" if batch else "document.svg"
+            f"document-%{digits}p.svg" if batch else "document.svg"
         )
         argv = (
             executable,
@@ -93,7 +96,7 @@ class DvisvgmConverter:
         )
         output_paths = (
             tuple(
-                request.workdir / f"document-{page}.svg"
+                request.workdir / f"document-{page:0{digits}d}.svg"
                 for page in range(1, page_count + 1)
             )
             if batch
