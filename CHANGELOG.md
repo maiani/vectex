@@ -42,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such pages `01`, `02`, ..., and VecTeX looked for `1`, `2`, ..., so every
   batch that large failed with `ConversionError`.
 - A non-numeric `baseline=` raises `ConfigurationError` instead of `TypeError`.
+- The package's Documentation link points to the docs on GitHub; the old
+  address returned 404.
 - A blank source in a batch is named by its position, a missing executable
   given by path is no longer reported as missing "on PATH", and the CLI help
   says that `--scale` and `--size-pt` are alternatives and that `--timeout`

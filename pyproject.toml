@@ -32,7 +32,7 @@ dependencies = ["lxml>=5.0", "typer>=0.12"]
 vectex = "vectex.cli:app"
 
 [project.urls]
-Documentation = "https://maiani.github.io/vectex/"
+Documentation = "https://github.com/maiani/vectex/blob/main/docs/index.md"
 Issues = "https://github.com/maiani/vectex/issues"
 Source = "https://github.com/maiani/vectex"
 
