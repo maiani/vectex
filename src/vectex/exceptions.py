@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 
 
@@ -24,15 +25,18 @@ class ConfigurationError(VectexError, ValueError):
 
 
 class MissingExecutableError(VectexError, FileNotFoundError):
-    """An explicitly requested external executable cannot be found."""
+    """A required external executable cannot be found."""
 
     def __init__(self, tool: str, executable: str) -> None:
         self.tool = tool
         self.executable = executable
-        super().__init__(
-            f"Cannot find the {tool!r} executable {executable!r} on PATH. "
-            "Install it or pass an executable override."
-        )
+        if os.path.dirname(executable):
+            message = f"Cannot find the {tool!r} executable {executable!r}. "
+            message += "Check the executable override."
+        else:
+            message = f"Cannot find the {tool!r} executable {executable!r} on PATH. "
+            message += "Install it or pass an executable override."
+        super().__init__(message)
 
 
 class ExternalToolError(VectexError):

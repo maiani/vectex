@@ -293,6 +293,14 @@ def test_missing_executable(monkeypatch: pytest.MonkeyPatch) -> None:
     assert error.value.executable == "missing-pdflatex"
 
 
+def test_missing_explicit_path_is_not_looked_for_on_path() -> None:
+    by_name = str(MissingExecutableError("pdflatex", "pdflatex"))
+    by_path = str(MissingExecutableError("pdflatex", "/opt/tex/pdflatex"))
+    assert "on PATH" in by_name
+    assert "on PATH" not in by_path
+    assert "Check the executable override" in by_path
+
+
 def test_nonzero_process_error_contains_diagnostics(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

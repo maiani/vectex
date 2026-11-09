@@ -21,7 +21,14 @@ _PX_PER_PT = 96 / 72
 
 @dataclass(frozen=True, slots=True)
 class VectexFragment:
-    """One normalized SVG group and its editable render information."""
+    """One normalized SVG group and its editable render information.
+
+    Geometry is in TeX points, the unit of the group's user space: *width* and
+    *height* of the cropped box, *view_box*, which is always ``(0, 0, width,
+    height)``, and *baseline*, the distance down from the top edge, or
+    ``None`` when it was not measured. *scale* is the effective scale, after
+    any ``size_pt``. The ``_px`` properties give the same lengths in CSS px.
+    """
 
     _serialized: bytes
     source: str

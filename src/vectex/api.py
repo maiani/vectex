@@ -119,9 +119,33 @@ def render(
 
     Use normal TeX delimiters such as ``$...$`` or ``\\[...\\]`` for mathematics.
     *source* may also be a :class:`RenderItem`, whose options override the
-    keywords here. A nonempty *preamble* is complete and contains
-    ``\\documentclass``; *extra_packages* is its mutually exclusive convenience
-    alternative.
+    keywords here.
+
+    The fragment's geometry is in TeX points. *scale* multiplies it, and
+    *size_pt* is the alternative that scales to a nominal size: ``size_pt``
+    over the class size, 10 pt by default; TeX still typesets at the class
+    size. *color* is a CSS colour for everything TeX draws in its default
+    black. *baseline* replaces the measured baseline, in points down from the
+    top at scale 1. Ids are ``<id_prefix>-root`` and so on; by default the
+    prefix is derived from the source and the options that shape the output,
+    and *unique_ids* draws a random one instead.
+
+    A nonempty *preamble* is complete and contains ``\\documentclass``;
+    *extra_packages* is its mutually exclusive convenience alternative.
+    *engine* is ``"pdflatex"``, ``"xelatex"``, ``"lualatex"``, or a
+    :class:`Compiler`; *converter* is ``"dvisvgm"`` or a :class:`Converter`.
+    *timeout* applies to each external process. *compiler_args*,
+    *converter_args*, and *executable_overrides* (component name to
+    executable) adjust how the tools run.
+
+    *cache_dir*, or the ``VECTEX_CACHE_DIR`` environment variable, enables the
+    disk cache, and *refresh* replaces this call's records. The ``textext_*``
+    options fill the TexText attributes of the outer group.
+
+    Raises :class:`ConfigurationError` for an invalid option,
+    :class:`MissingExecutableError` for a missing tool, and
+    :class:`CompilationError` or :class:`ConversionError` when a tool fails.
+    Warns with :class:`EmptyRenderWarning` when nothing visible was drawn.
     """
     return render_many(
         (source,),
@@ -172,7 +196,8 @@ def render_many(
 ) -> tuple[VectexFragment, ...]:
     """Render several sources, sharing invocations wherever the options allow.
 
-    A source may be a string or a :class:`RenderItem` carrying its own options.
+    The options are those of :func:`render`, applied to every source. A source
+    may be a string or a :class:`RenderItem` carrying its own options.
     Items that share a compilation are compiled together, so a batch of labels
     differing only in size still costs one compiler and one converter run,
     while an item with its own preamble simply forms its own group. Fragments
@@ -255,7 +280,12 @@ def render_many(
 
 
 def clear_cache(cache_dir: str | PathLike[str] | None = None) -> int:
-    """Clear VecTeX entries from the configured cache and return their count."""
+    """Remove VecTeX's records from a cache directory and return their count.
+
+    *cache_dir* defaults to ``VECTEX_CACHE_DIR``. Other files in the directory
+    are left alone, and with neither set, or no such directory, nothing is
+    removed and the count is 0.
+    """
     return cache.clear(cache_dir)
 
 
@@ -343,14 +373,21 @@ def _render_uncached(
 def _entries(value: Sequence[str | RenderItem]) -> tuple[RenderItem, ...]:
     """Normalize a batch of plain sources or per-item records."""
     if isinstance(value, (str, bytes, RenderItem)):
-        raise ConfigurationError("sources must be a non-empty sequence of strings")
+        raise ConfigurationError(
+            "sources must be a sequence of strings or RenderItems; "
+            "use render() for one source"
+        )
     entries = tuple(
         entry if isinstance(entry, RenderItem) else RenderItem(entry) for entry in value
     )
-    if not entries or not all(
-        isinstance(entry.source, str) and entry.source.strip() for entry in entries
-    ):
-        raise ConfigurationError("sources must be a non-empty sequence of strings")
+    if not entries:
+        raise ConfigurationError("sources must not be empty")
+    for position, entry in enumerate(entries, start=1):
+        if not isinstance(entry.source, str) or not entry.source.strip():
+            where = "" if len(entries) == 1 else f" {position} of {len(entries)}"
+            raise ConfigurationError(
+                f"source{where} must be a non-blank string, got {entry.source!r}"
+            )
     return entries
 
 
@@ -622,4 +659,6 @@ def _component(value: object, kind: str) -> None:
     if not isinstance(getattr(value, "name", None), str) or not callable(
         getattr(value, "compile" if kind == "compiler" else "convert", None)
     ):
-        raise ConfigurationError(f"{kind} does not implement the vectex protocol")
+        raise ConfigurationError(
+            f"{kind} does not implement the VecTeX {kind} protocol"
+        )

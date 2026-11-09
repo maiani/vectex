@@ -42,6 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such pages `01`, `02`, ..., and VecTeX looked for `1`, `2`, ..., so every
   batch that large failed with `ConversionError`.
 - A non-numeric `baseline=` raises `ConfigurationError` instead of `TypeError`.
+- A blank source in a batch is named by its position, a missing executable
+  given by path is no longer reported as missing "on PATH", and the CLI help
+  says that `--scale` and `--size-pt` are alternatives and that `--timeout`
+  applies to each external process.
 - `\verb`, and `\url` with a `%` or `#` in it, work in inline and prose labels.
   The measured box read the whole body as a macro argument, which fixes
   catcodes before these commands can change them, so compilation failed.

@@ -136,15 +136,23 @@ def main(
     ] = None,
     size_pt: Annotated[
         float | None,
-        typer.Option("--size-pt", help="Desired font size in points."),
+        typer.Option(
+            "--size-pt",
+            help=(
+                "Scale to this nominal size in points, relative to the class "
+                "size (10 pt by default); alternative to --scale."
+            ),
+        ),
     ] = None,
     scale: Annotated[
         float | None,
-        typer.Option("--scale", help="Scale the rendered fragment."),
+        typer.Option(
+            "--scale", help="Scale the rendered fragment; alternative to --size-pt."
+        ),
     ] = None,
     timeout: Annotated[
         float,
-        typer.Option("--timeout", help="Maximum compiler time in seconds."),
+        typer.Option("--timeout", help="Timeout in seconds for each external process."),
     ] = 30.0,
     color: Annotated[
         str | None,
@@ -187,7 +195,7 @@ def main(
             "--version",
             callback=_print_version,
             is_eager=True,
-            help="Show Vectex's version and exit.",
+            help="Show VecTeX's version and exit.",
         ),
     ] = False,
 ) -> None:

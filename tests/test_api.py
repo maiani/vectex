@@ -205,6 +205,16 @@ def test_default_ids_are_deterministic_and_unique_ids_are_available(
     assert first.to_lxml().get("id") != unique.to_lxml().get("id")
 
 
+def test_a_blank_source_is_named(simple_svg: bytes) -> None:
+    options = {"engine": FakeCompiler(), "converter": FakeConverter(simple_svg)}
+    with pytest.raises(vectex.ConfigurationError, match=r"^source must be"):
+        vectex.render("  ", **options)
+    with pytest.raises(vectex.ConfigurationError, match="source 2 of 3 must be"):
+        vectex.render_many(["x", "\n", "y"], **options)
+    with pytest.raises(vectex.ConfigurationError, match="use render"):
+        vectex.render_many("x", **options)
+
+
 def test_executable_overrides_do_not_change_ids(simple_svg: bytes) -> None:
     # Where a tool lives says nothing about what it draws: a CI machine with
     # overrides and a laptop without them must produce the same bytes.
