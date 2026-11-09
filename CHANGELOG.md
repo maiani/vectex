@@ -46,6 +46,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Prose line breaks preserve literal backslashes, dollar signs, percent signs,
+  and braces inside `\verb` and URL commands, while recognizing breaks after
+  those arguments. Font and color declarations now continue across rows with
+  their normal TeX scope. Multiline labels use the standard `varwidth` package;
+  older cached fragments are recompiled once.
 - `render_many()` works for batches of ten or more sources. dvisvgm numbers
   such pages `01`, `02`, ..., and VecTeX looked for `1`, `2`, ..., so every
   batch that large failed with `ConversionError`.

@@ -43,12 +43,12 @@ python -m pip install 'vectex[all]'
 Rendering also needs:
 
 - a TeX engine on `PATH`: `pdflatex`, `xelatex`, or `lualatex`;
-- the `standalone` class and the `preview` and `amsmath` packages;
+- the `standalone` class and the `preview`, `amsmath`, and `varwidth` packages;
 - `dvisvgm` on `PATH`. It reads PDF through MuPDF's `mutool` or a Ghostscript
   older than 10.01, so with a current Ghostscript install `mutool` too.
 
 TeX Live and MiKTeX ship all of the TeX pieces. On Debian and Ubuntu,
-`texlive-latex-extra` brings `standalone` and, through its dependency
+`texlive-latex-extra` brings `standalone` and `varwidth` and, through its dependency
 `preview-latex-style`, `preview`:
 
 ```console

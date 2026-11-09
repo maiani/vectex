@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, runtime_checkable
@@ -13,7 +13,6 @@ from .process import find_executable, run_process
 
 _DOCUMENT_CLASS_RE = re.compile(r"\\documentclass\s*(?:\[([^]]*)\]\s*)?\{([^}]+)\}")
 _DEFAULT_PREAMBLE = "\\documentclass[border=0pt]{standalone}\n\\usepackage{amsmath}"
-_TEX_COMMENT_RE = re.compile(r"\\[^\r\n]|(%[^\r\n]*(?:\r\n?|\n|$))")
 _DISPLAY_GAP_RE = re.compile(r"(?:\s|%[^\r\n]*(?:\r\n?|\n|$))*")
 _DISPLAY_TOKEN_RE = re.compile(
     r"%[^\r\n]*(?:\r\n?|\n|$)|\\[A-Za-z@]+|\\[^\r\n]|\$\$|[{}]"
@@ -162,6 +161,12 @@ def _tex_document(
         )
     else:
         header += _METRICS_PREAMBLE
+    if any(
+        _is_box_compatible_body(source.strip())
+        and _prose_rows(source.strip()) is not None
+        for source in sources
+    ):
+        header += _ROWS_PREAMBLE
     header += "\\pagestyle{empty}\n\\begin{document}\n"
     pages = []
     spans = []
@@ -254,6 +259,27 @@ _METRICS_PREAMBLE = r"""
 # catcodes first and break \verb, or \url with a % in it.
 
 
+# Typeset rows once as one paragraph, then let varwidth center them at their
+# natural width. End the content group in horizontal mode so color restores
+# stay inside the last line, where varwidth can rebox them. Keep the paragraph's
+# final line-spacing settings when closing that group (e.g. after \Large).
+# The symmetric fill glue outranks the fil glue inserted by a normal \\.
+_ROWS_PREAMBLE = r"""
+\usepackage{varwidth}
+\makeatletter
+\newcommand{\vectexrows}{\begin{varwidth}[t]{\maxdimen}%
+  \centering\leftskip=0pt plus1fill\rightskip=0pt plus1fill
+  \let\\\@normalcr\noindent\begingroup}
+\newcommand{\vectexendrows}{%
+  \edef\vectexfinish{\endgroup
+    \baselineskip=\the\baselineskip\relax
+    \lineskip=\the\lineskip\relax
+    \lineskiplimit=\the\lineskiplimit\relax}%
+  \vectexfinish\end{varwidth}}
+\makeatother
+"""
+
+
 # pdfTeX misplaces the first glyph of a page whose baseline lies exactly on the
 # page's bottom edge, as a cropped label with no depth does: it positions the
 # glyph from where the previous page's text ended, so every page of a batch
@@ -290,8 +316,8 @@ def _measured_tex_body(index: int, source: str) -> str:
 def _ended(body: str) -> str:
     """End a final comment, so that what follows the body is not commented out."""
     if any(
-        match.group(1) is not None and match.end() == len(body)
-        for match in _TEX_COMMENT_RE.finditer(body)
+        match.group().startswith("%") and match.end() == len(body)
+        for match in _body_tokens(body)
     ):
         return body + "\n"
     return body
@@ -300,14 +326,15 @@ def _ended(body: str) -> str:
 def _prose_rows(source: str) -> tuple[tuple[str, ...], tuple[str | None, ...]] | None:
     """Split a prose body at its line breaks, if it has any, into rows.
 
-    Only a ``\\\\`` outside mathematics and braces breaks the label; one in
-    ``\\shortstack{a\\\\b}`` or an ``aligned`` block keeps its meaning. Returns
-    the rows and, for each break, the extra space ``\\\\[...]`` asks for.
+    Only a ``\\\\`` outside mathematics, braces, and literal arguments breaks
+    the label; one in ``\\shortstack{a\\\\b}`` or an ``aligned`` block keeps
+    its meaning. Returns the rows and, for each break, the extra space
+    ``\\\\[...]`` asks for.
     """
     rows: list[str] = []
     spaces: list[str | None] = []
     depth, math, start = 0, False, 0
-    for match in _ROW_TOKEN_RE.finditer(source):
+    for match in _body_tokens(source):
         part = match.group()
         if part == "{":
             depth += 1
@@ -327,16 +354,55 @@ def _prose_rows(source: str) -> tuple[tuple[str, ...], tuple[str | None, ...]] |
     return (tuple(rows), tuple(spaces)) if len(rows) > 1 else None
 
 
+def _body_tokens(source: str) -> Iterator[re.Match[str]]:
+    """Inspect ordinary TeX tokens without interpreting literal arguments."""
+    position = 0
+    while (match := _ROW_TOKEN_RE.search(source, position)) is not None:
+        position = match.end()
+        literal_end = _literal_end(source, match.group(), position)
+        if literal_end is None:
+            yield match
+        else:
+            position = literal_end
+
+
+def _literal_end(source: str, command: str, position: int) -> int | None:
+    """Skip the literal argument of standard catcode-changing commands."""
+    if command == r"\verb":
+        if source[position : position + 1] == "*":
+            position += 1
+    elif command in (r"\url", r"\path", r"\nolinkurl"):
+        while position < len(source) and source[position].isspace():
+            position += 1
+        if source[position : position + 1] == "{":
+            depth = 1
+            position += 1
+            while position < len(source) and depth:
+                if source[position] == "{":
+                    depth += 1
+                elif source[position] == "}":
+                    depth -= 1
+                position += 1
+            return position
+    else:
+        return None
+    if position == len(source):
+        return position
+    delimiter = source[position]
+    end = source.find(delimiter, position + 1)
+    # Leave malformed literal arguments to TeX rather than rewriting them.
+    return len(source) if end == -1 else end + 1
+
+
 def _row_stack(rows: Sequence[str], spaces: Sequence[str | None]) -> str:
     """Centered rows, a baseline apart, measured by the first row's baseline."""
     body = _ended(rows[0].strip())
     for row, space in zip(rows[1:], spaces, strict=True):
-        body += "\\cr\n"
+        body += "\\\\"
         if space is not None:
-            body += f"\\noalign{{\\vskip {space}\\relax}}"
-        body += _ended(row.strip())
-    # \vtop takes its baseline from its first row, as a paragraph's first line.
-    return "\\vtop{\\tabskip=0pt\\halign{\\hfil#\\hfil\\cr\n" + body + "\\cr\n}}"
+            body += f"[{space}]"
+        body += "\n" + _ended(row.strip())
+    return "\\vectexrows\n" + body + "\\vectexendrows"
 
 
 def _tightened_display_body(source: str) -> str | None:
@@ -393,9 +459,14 @@ def _display_bodies(source: str) -> tuple[str, ...] | None:
 
 def _without_tex_comments(source: str) -> str:
     """Ignore comment contents for inspection, preserving command boundaries."""
-    return _TEX_COMMENT_RE.sub(
-        lambda match: " " if match.group(1) is not None else match.group(), source
-    )
+    parts = []
+    start = 0
+    for match in _body_tokens(source):
+        if match.group().startswith("%"):
+            parts.extend((source[start : match.start()], " "))
+            start = match.end()
+    parts.append(source[start:])
+    return "".join(parts)
 
 
 def _is_box_compatible_body(source: str) -> bool:
@@ -421,9 +492,14 @@ def _is_box_compatible_body(source: str) -> bool:
             command = re.match(r"\\([A-Za-z@]+|.)", source[index:])
             if command is not None:
                 name = command.group(1)
+                end = index + len(command.group(0))
+                literal_end = _literal_end(source, command.group(0), end)
+                if literal_end is not None:
+                    index = literal_end
+                    continue
                 if not in_inline_math and name in {"begin", "par"}:
                     return False
-                index += len(command.group(0))
+                index = end
                 continue
         elif character == "$":
             in_inline_math = not in_inline_math

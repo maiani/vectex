@@ -32,9 +32,9 @@ def cache_root(cache_dir: str | os.PathLike[str] | bool | None) -> Path | None:
 
 
 # Bump when the same options start producing a different fragment, so records
-# written by an older VecTeX are misses rather than served.  6: a line break in
-# a prose label makes rows instead of being dropped.
-_VERSION = 6
+# written by an older VecTeX are misses rather than served.  7: prose rows
+# preserve literal arguments and formatting declarations across line breaks.
+_VERSION = 7
 
 
 def load(root: Path, key: str) -> VectexFragment | None:

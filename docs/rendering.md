@@ -150,6 +150,12 @@ baseline is the first row's, so a two-line label aligns with one-line labels
 by its first line. Only a break outside mathematics and braces makes rows: in
 `$\begin{aligned}...\end{aligned}$`, `\shortstack{a\\b}`, or a `tabular`, it
 keeps its usual meaning, and those remain the way to align rows differently.
+Literal arguments of `\verb` (including `\verb*`), `\url`, `\path`, and
+`\nolinkurl` are left intact: `r"\verb|a\\b|\\next"` prints the backslashes
+on the first line and `next` on the second. Formatting declarations such as
+`\bfseries` and `\color{red}` continue across breaks until their TeX group ends.
+VecTeX loads the standard `varwidth` package for these multiline labels, so
+TeX typesets the rows as one paragraph and centers them at their natural width.
 
 Adjacent display blocks such as `\[a\]\[b\]` render as one cropped stack.
 Each row uses display-style mathematics and is centered within the widest row;

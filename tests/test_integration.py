@@ -62,6 +62,8 @@ def test_real_split_and_batch_match_individual_renders() -> None:
         vectex.RenderItem("$x$"),
         vectex.RenderItem("$g$"),
         vectex.RenderItem(r"$\begin{aligned}a&=b+c\\&=d\end{aligned}$"),
+        vectex.RenderItem(r"\bfseries first\\second"),
+        vectex.RenderItem(r"\verb|a\\b|\\next"),
     ]
     batch = vectex.render_many(items)
     individual = tuple(vectex.render(item.source) for item in items)
@@ -288,16 +290,18 @@ def test_real_tex_error_names_the_failing_source() -> None:
     assert "This is pdfTeX" in error.value.stdout
 
 
-def test_real_line_breaks_make_centered_rows_on_the_first_baseline() -> None:
-    if shutil.which("pdflatex") is None or shutil.which("dvisvgm") is None:
-        pytest.skip("pdflatex and dvisvgm are required")
+@pytest.mark.parametrize("engine", ["pdflatex", "xelatex", "lualatex"])
+def test_real_line_breaks_make_centered_rows_on_the_first_baseline(engine) -> None:
+    if shutil.which(engine) is None or shutil.which("dvisvgm") is None:
+        pytest.skip(f"{engine} and dvisvgm are required")
     first, second, rows, spaced = vectex.render_many(
         [
             "qubit",
             "frequency $f_{01}$",
             r"qubit\\frequency $f_{01}$",
             r"qubit\\[6pt]frequency $f_{01}$",
-        ]
+        ],
+        engine=engine,
     )
     assert rows.width == pytest.approx(max(first.width, second.width), abs=0.01)
     assert rows.baseline == pytest.approx(first.baseline, abs=0.01)
@@ -305,3 +309,95 @@ def test_real_line_breaks_make_centered_rows_on_the_first_baseline() -> None:
     second_depth = second.height - second.baseline
     assert rows.height == pytest.approx(first.baseline + 12 + second_depth, abs=0.1)
     assert spaced.height - rows.height == pytest.approx(6, abs=0.1)
+
+
+@pytest.mark.parametrize("engine", ["pdflatex", "xelatex", "lualatex"])
+@pytest.mark.parametrize(
+    ("literal", "package"),
+    [
+        (r"\verb|a\\b|", "url"),
+        (r"\verb|$$\[\begin{x}|", "url"),
+        (r"\verb*|a%${b}|", "url"),
+        (r"\url{https://example.org/a%20b}", "url"),
+        (r"\path|a\\b%$|", "url"),
+        (r"\nolinkurl{https://example.org/a%20b}", "hyperref"),
+    ],
+)
+def test_real_literal_arguments_preserve_outer_line_breaks(
+    engine, literal, package
+) -> None:
+    if shutil.which(engine) is None or shutil.which("dvisvgm") is None:
+        pytest.skip(f"{engine} and dvisvgm are required")
+    first, second, rows = vectex.render_many(
+        [literal, "next", literal + r"\\next"],
+        engine=engine,
+        extra_packages=[package],
+    )
+    assert rows.width == pytest.approx(max(first.width, second.width), abs=0.02)
+    assert rows.baseline == pytest.approx(first.baseline, abs=0.02)
+    assert rows.height == pytest.approx(
+        first.baseline + 12 + second.height - second.baseline, abs=0.1
+    )
+
+
+@pytest.mark.parametrize("engine", ["pdflatex", "xelatex", "lualatex"])
+@pytest.mark.parametrize("style, spacing", [(r"\bfseries", 12), (r"\Large", 18)])
+def test_real_font_declarations_continue_across_rows(engine, style, spacing) -> None:
+    if shutil.which(engine) is None or shutil.which("dvisvgm") is None:
+        pytest.skip(f"{engine} and dvisvgm are required")
+    first, second, rows = vectex.render_many(
+        [style + " first", style + " second", style + r" first\\second"],
+        engine=engine,
+    )
+    assert rows.width == pytest.approx(second.width, abs=0.02)
+    assert rows.baseline == pytest.approx(first.baseline, abs=0.02)
+    assert rows.height == pytest.approx(
+        first.baseline + spacing + second.height - second.baseline, abs=0.15
+    )
+
+
+@pytest.mark.parametrize("engine", ["pdflatex", "xelatex", "lualatex"])
+def test_real_color_declarations_continue_across_rows(engine) -> None:
+    if shutil.which(engine) is None or shutil.which("dvisvgm") is None:
+        pytest.skip(f"{engine} and dvisvgm are required")
+    plain, red, changed, scoped = vectex.render_many(
+        [
+            r"a\\a\\a",
+            r"\color{red}a\\a\\a",
+            r"a\\\color{red}a\\a",
+            r"{\color{red}a}\\a\\a",
+        ],
+        engine=engine,
+        extra_packages=["xcolor"],
+    )
+    for fragment, expected in [
+        (red, ["#f00"] * 3),
+        (changed, ["currentColor", "#f00", "#f00"]),
+        (scoped, ["#f00", "currentColor", "currentColor"]),
+    ]:
+        assert (fragment.width, fragment.height, fragment.baseline) == pytest.approx(
+            (plain.width, plain.height, plain.baseline), abs=0.02
+        )
+        fills = []
+        for glyph in fragment.to_lxml().iter("{http://www.w3.org/2000/svg}use"):
+            fills.append(
+                next(
+                    node.get("fill")
+                    for node in (glyph, *glyph.iterancestors())
+                    if node.get("fill") is not None
+                )
+            )
+        assert fills == expected
+
+
+@pytest.mark.parametrize("engine", ["pdflatex", "xelatex", "lualatex"])
+def test_real_rows_have_the_same_horizontal_center(engine) -> None:
+    if shutil.which(engine) is None or shutil.which("dvisvgm") is None:
+        pytest.skip(f"{engine} and dvisvgm are required")
+    fragment = vectex.render(r"a\\aaa", engine=engine)
+    glyphs = list(fragment.to_lxml().iter("{http://www.w3.org/2000/svg}use"))
+    assert len(glyphs) == 4
+    # The upper 'a' sits directly above the middle 'a' of the lower row.
+    assert float(glyphs[0].get("x")) == pytest.approx(
+        float(glyphs[2].get("x")), abs=0.02
+    )

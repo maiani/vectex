@@ -20,6 +20,7 @@ from vectex import (
 )
 from vectex.compiler import (
     _display_bodies,
+    _ended,
     _is_box_compatible_body,
     _prose_rows,
     _tex_document,
@@ -449,6 +450,13 @@ def test_run_process_lets_the_tool_summarize_its_failure(
         (r"a \\[6pt] b\\*c", ("a ", " b", "c"), ("6pt", None)),
         (r"a\\b\\", ("a", "b"), (None,)),  # a final break ends no line
         (r"\$5\\b", (r"\$5", "b"), (None,)),  # an escaped dollar is not math
+        (r"\verb|a\\b|\\c", (r"\verb|a\\b|", "c"), (None,)),
+        (r"\verb*$a%{b$\\c", (r"\verb*$a%{b$", "c"), (None,)),
+        (r"\verb|$|\\c", (r"\verb|$|", "c"), (None,)),
+        (r"\url{a%20b}\\c", (r"\url{a%20b}", "c"), (None,)),
+        (r"\url {a{b}%c}\\d", (r"\url {a{b}%c}", "d"), (None,)),
+        (r"\path|a\\b%$|\\c", (r"\path|a\\b%$|", "c"), (None,)),
+        (r"\nolinkurl{a%20b}\\c", (r"\nolinkurl{a%20b}", "c"), (None,)),
         ("a % no break: \\\\\nb\\\\c", ("a % no break: \\\\\nb", "c"), (None,)),
     ],
 )
@@ -464,6 +472,9 @@ def test_prose_line_breaks_split_a_label_into_rows(source, rows, spaces) -> None
         r"$a\\b$",
         r"\(a\\b\)",
         r"\shortstack{a\\b}",
+        r"\verb|a\\b|",
+        r"\verb*+a\\b+",
+        r"\url|a\\b%$|",
         r"$\begin{aligned}a&=b\\c&=d\end{aligned}$",
         "a % \\\\ in a comment",
     ],
@@ -475,7 +486,24 @@ def test_breaks_inside_math_braces_or_comments_keep_their_meaning(source) -> Non
 def test_rows_are_centered_and_measured_by_the_first_row() -> None:
     document = _tex_document_many(("first % note\n\\\\[2pt]second",), "")
     assert (
-        "\\vectexmeasure{0}\\vtop{\\tabskip=0pt\\halign{\\hfil#\\hfil\\cr\n"
-        "first % note\n\\cr\n\\noalign{\\vskip 2pt\\relax}second\\cr\n}}"
+        "\\vectexmeasure{0}\\vectexrows\n"
+        "first % note\n\\\\[2pt]\nsecond\\vectexendrows"
         "\\vectexmeasured"
     ) in document
+    assert r"\usepackage{varwidth}" in document
+    assert r"\usepackage{varwidth}" not in _tex_document_many(("one line",), "")
+
+
+@pytest.mark.parametrize("source", [r"\verb|a%b|", r"\url{a%20b}"])
+def test_literal_percent_does_not_add_space_to_the_measured_body(source) -> None:
+    assert _ended(source) == source
+    assert _ended(source + "% comment") == source + "% comment\n"
+
+
+@pytest.mark.parametrize(
+    "source", [r"\verb|$$\[\begin{x}|", r"\url{a%20b} $x$", r"\verb|a%b|"]
+)
+def test_literal_content_does_not_change_body_classification(source) -> None:
+    assert _is_box_compatible_body(source)
+    assert _is_box_compatible_body(source + r"\\next")
+    assert not _is_box_compatible_body(source + r"\par next")

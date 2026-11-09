@@ -30,7 +30,7 @@ python -m pip install vectex
 ```
 
 Rendering also needs, on `PATH`, a TeX engine (`pdflatex`, `xelatex`, or
-`lualatex`) with the `standalone` class and the `preview` and `amsmath`
+`lualatex`) with the `standalone` class and the `preview`, `amsmath`, and `varwidth`
 packages, and `dvisvgm`; TeX Live and MiKTeX ship all of them. dvisvgm reads PDF
 through MuPDF's `mutool` or a Ghostscript older than 10.01, so with a current
 Ghostscript install `mutool` too. On Debian and Ubuntu:
