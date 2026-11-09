@@ -9,13 +9,24 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from .exceptions import ConfigurationError
 from .fragment import VectexFragment
 
 _NAMESPACE = "vectex-v1"
 
 
-def cache_root(cache_dir: str | os.PathLike[str] | None) -> Path | None:
-    """Resolve an explicit or environment-configured cache directory."""
+def cache_root(cache_dir: str | os.PathLike[str] | bool | None) -> Path | None:
+    """Resolve an explicit or environment-configured cache directory.
+
+    ``None`` defers to ``VECTEX_CACHE_DIR``; ``False`` turns the cache off for
+    the call even when that is set.
+    """
+    if cache_dir is False:
+        return None
+    if cache_dir is True:
+        raise ConfigurationError(
+            "cache_dir must be a directory, None for VECTEX_CACHE_DIR, or False"
+        )
     value = cache_dir if cache_dir is not None else os.environ.get("VECTEX_CACHE_DIR")
     return Path(value).expanduser() / _NAMESPACE if value else None
 
@@ -93,7 +104,7 @@ def store(root: Path, key: str, fragment: VectexFragment) -> None:
         temporary_path.unlink(missing_ok=True)
 
 
-def clear(cache_dir: str | os.PathLike[str] | None = None) -> int:
+def clear(cache_dir: str | os.PathLike[str] | bool | None = None) -> int:
     """Remove only VecTeX cache records and return the number removed."""
     root = cache_root(cache_dir)
     if root is None or not root.is_dir():

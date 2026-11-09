@@ -301,6 +301,22 @@ def test_cli_reports_a_tex_error_without_usage_text(monkeypatch) -> None:
     assert "Invalid value" not in result.output
 
 
+def test_cli_no_cache_turns_the_cache_off(monkeypatch, simple_svg: bytes) -> None:
+    fragment = Normalizer().normalize(
+        simple_svg, source="$x$", engine="pdflatex", converter="dvisvgm"
+    )
+    seen = {}
+    monkeypatch.setattr(
+        "vectex.cli.render", lambda source, **kwargs: seen.update(kwargs) or fragment
+    )
+
+    assert runner.invoke(app, ["$x$", "--no-cache"]).exit_code == 0
+    assert seen["cache_dir"] is False
+    both = runner.invoke(app, ["$x$", "--no-cache", "--cache-dir", "c"])
+    assert both.exit_code == 2
+    assert "alternatives" in both.output
+
+
 def test_cli_prints_warnings_plainly(monkeypatch, simple_svg: bytes) -> None:
     fragment = Normalizer().normalize(
         simple_svg, source="$x$", engine="pdflatex", converter="dvisvgm"

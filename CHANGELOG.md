@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `cache_dir=False`, and `--no-cache` on the command line, turn the disk cache
+  off for one call even when `VECTEX_CACHE_DIR` is set, so such a call can use
+  `unique_ids=True` or an unidentified custom component.
 - A `\\` in a prose label, outside mathematics and braces, breaks it into rows
   centered on the widest, a `\baselineskip` apart, with `\\[6pt]` adding
   space as in LaTeX. The fragment's baseline is the first row's, so a

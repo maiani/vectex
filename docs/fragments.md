@@ -123,7 +123,8 @@ one SVG needs a different prefix for each copy. Give each copy its own
 `id_prefix`. `unique_ids=True` also works, but it draws a random prefix, so the
 output changes on every run and a build is no longer byte-identical; it cannot
 be combined with `id_prefix` or with a disk cache, including one enabled
-through `VECTEX_CACHE_DIR`, and either raises `ConfigurationError`.
+through `VECTEX_CACHE_DIR`, and either raises `ConfigurationError`; pass
+`cache_dir=False` with it to turn such a cache off for the call.
 
 ## Colour
 

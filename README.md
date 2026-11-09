@@ -114,7 +114,7 @@ printf '%s\n' '$E = mc^2$' | vectex - --as-doc > einstein.svg
 (repeatable) loads a package; `--preamble` or `--preamble-file preamble.tex`
 supplies a complete preamble, and the file form also records its absolute path
 for later TexText editing. `--cache-dir PATH` reuses render records,
-`--refresh` recompiles the selected one. `--size-pt` or `--scale`, `--color`,
+`--refresh` recompiles the selected one, and `--no-cache` skips the cache. `--size-pt` or `--scale`, `--color`,
 `--id-prefix`, `--engine`, `--timeout`, and `--executable NAME=PATH`
 (repeatable) mirror the Python options. The converter, compiler and converter
 arguments, `baseline`, `unique_ids`, `textext_compatible`, `textext_alignment`,
@@ -256,7 +256,7 @@ accepts a `RenderItem`.
 
 The persistent cache is enabled with `cache_dir=` or the `VECTEX_CACHE_DIR`
 environment variable; once the variable is set, every call and the `vectex`
-command use the cache. Entries are keyed by the render options, executable
+command use the cache, unless a call passes `cache_dir=False`. Entries are keyed by the render options, executable
 overrides included, and by each tool's identity: for a built-in component, the
 executable's resolved path and the first line of its `--version` output. A TeX
 or `dvisvgm` upgrade therefore misses old records, but an update to a LaTeX

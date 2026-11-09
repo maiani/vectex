@@ -176,6 +176,13 @@ def main(
             help="Reuse checksummed render records from this directory.",
         ),
     ] = None,
+    no_cache: Annotated[
+        bool,
+        typer.Option(
+            "--no-cache",
+            help="Render without the disk cache, even if VECTEX_CACHE_DIR is set.",
+        ),
+    ] = False,
     refresh: Annotated[
         bool,
         typer.Option(
@@ -205,6 +212,8 @@ def main(
     source_text = _source_text(source, input_path)
     preamble_text, textext_preamble_file = _preamble_text(preamble, preamble_file)
     executable_overrides = _executable_overrides(executable or ())
+    if no_cache and cache_dir is not None:
+        raise typer.BadParameter("--cache-dir and --no-cache are alternatives")
     try:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
@@ -218,7 +227,7 @@ def main(
                 timeout=timeout,
                 id_prefix=id_prefix,
                 color=color,
-                cache_dir=cache_dir,
+                cache_dir=False if no_cache else cache_dir,
                 refresh=refresh,
                 textext_preamble_file=textext_preamble_file,
                 executable_overrides=executable_overrides or None,

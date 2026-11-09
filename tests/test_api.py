@@ -600,3 +600,19 @@ def test_a_full_disk_is_named_in_the_cache_warning(
     with pytest.warns(vectex.CacheWarning, match="No space left on device"):
         fragment = vectex.render("x", **options)
     assert fragment.source == "x"
+
+
+def test_cache_dir_false_skips_the_environment_cache(
+    monkeypatch, tmp_path, simple_svg
+) -> None:
+    monkeypatch.setenv("VECTEX_CACHE_DIR", str(tmp_path))
+    options = {"engine": FakeCompiler(), "converter": FakeConverter(simple_svg)}
+    # Uncacheable on two counts, so this works only with the cache off.
+    fragment = vectex.render("x", cache_dir=False, unique_ids=True, **options)
+    assert fragment.source == "x"
+    assert not (tmp_path / "vectex-v1").exists()
+    assert vectex.clear_cache(False) == 0
+    with pytest.raises(vectex.ConfigurationError, match="disk caching"):
+        vectex.render("x", unique_ids=True, **options)  # the variable applies
+    with pytest.raises(vectex.ConfigurationError, match="cache_dir must be"):
+        vectex.render("x", cache_dir=True, **options)

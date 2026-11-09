@@ -12,7 +12,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from os import PathLike
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from . import cache
 from .compiler import (
@@ -108,7 +108,7 @@ def render(
     id_prefix: str | None = None,
     unique_ids: bool = False,
     baseline: float | None = None,
-    cache_dir: str | PathLike[str] | None = None,
+    cache_dir: str | PathLike[str] | Literal[False] | None = None,
     refresh: bool = False,
     textext_compatible: bool = True,
     textext_preamble_file: str = "",
@@ -139,7 +139,8 @@ def render(
     executable) adjust how the tools run.
 
     *cache_dir*, or the ``VECTEX_CACHE_DIR`` environment variable, enables the
-    disk cache, and *refresh* replaces this call's records. A cache that
+    disk cache; ``cache_dir=False`` turns it off for this call even when the
+    variable is set. *refresh* replaces this call's records. A cache that
     cannot be written costs only its records: the render goes on and warns
     with :class:`CacheWarning`. The ``textext_*`` options fill the TexText
     attributes of the outer group.
@@ -189,7 +190,7 @@ def render_many(
     id_prefix: str | None = None,
     unique_ids: bool = False,
     baseline: float | None = None,
-    cache_dir: str | PathLike[str] | None = None,
+    cache_dir: str | PathLike[str] | Literal[False] | None = None,
     refresh: bool = False,
     textext_compatible: bool = True,
     textext_preamble_file: str = "",
@@ -293,7 +294,7 @@ def render_many(
     return cast(tuple[VectexFragment, ...], tuple(results))
 
 
-def clear_cache(cache_dir: str | PathLike[str] | None = None) -> int:
+def clear_cache(cache_dir: str | PathLike[str] | Literal[False] | None = None) -> int:
     """Remove VecTeX's records from a cache directory and return their count.
 
     *cache_dir* defaults to ``VECTEX_CACHE_DIR``. Other files in the directory

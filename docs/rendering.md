@@ -286,7 +286,9 @@ Enable the opt-in disk cache with `cache_dir=".cache"` or the
 `VECTEX_CACHE_DIR` environment variable. Once set, the variable applies to
 every call without its own `cache_dir`, and to the `vectex` command, so
 `unique_ids=True` and custom components without `identity()` raise
-`ConfigurationError` there too. A second process can reuse a valid entry
+`ConfigurationError` there too. `cache_dir=False`, or `--no-cache` on the
+command line, turns the cache off for one call even when the variable is set.
+A second process can reuse a valid entry
 without compiling or converting again; executable version probes still run
 once per process. Records are checksummed and atomically replaced; corrupt or
 partial records become cache misses.
@@ -318,6 +320,7 @@ The CLI exposes the same render-cache controls:
 ```console
 vectex '$E = mc^2$' --cache-dir .vectex-cache
 vectex '$E = mc^2$' --cache-dir .vectex-cache --refresh
+vectex '$E = mc^2$' --no-cache   # even with VECTEX_CACHE_DIR set
 ```
 
 ## Custom components
