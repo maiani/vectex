@@ -347,12 +347,12 @@ toolchain, so support is bounded by what continuous integration exercises:
 
 | | Python | Unit tests | Real TeX toolchain |
 | --- | --- | --- | --- |
-| Linux | 3.12 and 3.14 | yes | yes (Python 3.14): pdflatex, xelatex, lualatex, dvisvgm |
+| Linux | 3.12 and 3.15 | yes | yes (Python 3.14): pdflatex, xelatex, lualatex, dvisvgm |
 | macOS | 3.14 | yes | not exercised |
 | Windows | 3.14 | yes | not exercised |
 
-Python 3.13 is not built separately, on the assumption that a pure-Python
-package passing at both ends of its range passes between them. On macOS and
+Python 3.13 is not built, nor 3.14 on Linux, on the assumption that a
+pure-Python package passing at both ends of its range passes between them. On macOS and
 Windows the unit suite covers executable lookup and path handling, but no job
 installs TeX: rendering is expected to work with TeX on `PATH` and is not
 verified by CI. Report a platform failure as a bug; the gap is in the testing,

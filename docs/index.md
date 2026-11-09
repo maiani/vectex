@@ -95,7 +95,7 @@ Versioning follows Semantic Versioning, and any pre-1.0 break is listed under
 `Changed` or `Removed` in the changelog.
 
 Support is bounded by what continuous integration exercises: unit tests on Linux
-(3.12 and 3.14), macOS, and Windows, and the real TeX toolchain — pdflatex,
+(3.12 and 3.15), macOS, and Windows, and the real TeX toolchain — pdflatex,
 xelatex, lualatex, and dvisvgm — on Linux only. Rendering is expected to work
 anywhere TeX is on `PATH`; on macOS and Windows that is untested rather than
 unsupported, so a failure there is a bug worth reporting.

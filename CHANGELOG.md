@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Python 3.15 is supported. Linux CI tests the supported range at its ends,
+  now 3.12 and 3.15; macOS and Windows stay on 3.14.
+
 ## [0.5.0] - 2026-11-09
 
 ### Added

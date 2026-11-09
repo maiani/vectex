@@ -24,7 +24,7 @@ tests, run:
 VECTEX_RUN_INTEGRATION=1 uv run pytest -m integration
 ```
 
-The routine CI matrix runs unit tests on Python 3.12 and 3.14 on Linux, and
+The routine CI matrix runs unit tests on Python 3.12 and 3.15 on Linux, and
 once each on macOS and Windows. A separate job installs a real TeX Live and
 runs the integration tests on pushes, on releases, and nightly, but not on
 pull requests, where the TeX download would dominate the run.
