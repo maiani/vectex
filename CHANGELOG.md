@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Default ids no longer depend on `executable_overrides`: where a tool is
+  installed is not part of the output, so a machine with overrides and one
+  without produce the same bytes. Overrides still invalidate cache records.
+  Fragments rendered with overrides get new ids, and cache records are
+  recompiled once.
 - A TeX failure's message leads with the TeX error and its context instead of
   the whole log, and in a batch names the failing source, as in
   `TeX error in source 2 of 3, '$\\foo$': Undefined control sequence.` The full

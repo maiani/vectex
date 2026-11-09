@@ -205,6 +205,17 @@ def test_default_ids_are_deterministic_and_unique_ids_are_available(
     assert first.to_lxml().get("id") != unique.to_lxml().get("id")
 
 
+def test_executable_overrides_do_not_change_ids(simple_svg: bytes) -> None:
+    # Where a tool lives says nothing about what it draws: a CI machine with
+    # overrides and a laptop without them must produce the same bytes.
+    options = {"engine": FakeCompiler(), "converter": FakeConverter(simple_svg)}
+    plain = vectex.render("x", **options)
+    located = vectex.render(
+        "x", executable_overrides={"pdflatex": "/opt/tex/pdflatex"}, **options
+    )
+    assert located.to_svg() == plain.to_svg()
+
+
 def test_size_pt_and_scale_are_alternatives(simple_svg: bytes) -> None:
     fragment = vectex.render(
         "x", engine=FakeCompiler(), converter=FakeConverter(simple_svg), size_pt=7
