@@ -116,6 +116,10 @@ TeX comments are preserved in the editable source, including a trailing `%`
 comment. Comment contents do not determine whether the body is measured as
 inline mathematics or cropped as an environment.
 
+Inline and prose bodies are measured in place rather than passed to a macro as
+an argument, so commands that change catcodes, such as `\verb|a_b|` or
+`\url{https://example.org/a%20b}`, work in a label.
+
 Adjacent display blocks such as `\[a\]\[b\]` render as one cropped stack.
 Each row uses display-style mathematics and is centered within the widest row;
 the gap between row boxes is the document's `\abovedisplayskip`. Both `\[...\]`

@@ -172,14 +172,19 @@ _METRICS_PREAMBLE = r"""
 \immediate\openout\vectexmetrics=\jobname.vectex-metrics
 \newsavebox{\vectexbox}
 \newdimen\vectexfloor
-\newcommand{\vectexmeasure}[2]{%
-  \sbox{\vectexbox}{#2}%
-  \immediate\write\vectexmetrics{#1,\strip@pt\ht\vectexbox,%
+\newcommand{\vectexmeasure}[1]{%
+  \def\vectexindex{#1}%
+  \setbox\vectexbox\hbox\bgroup\color@setgroup}
+\newcommand{\vectexmeasured}{%
+  \color@endgroup\egroup
+  \immediate\write\vectexmetrics{\vectexindex,\strip@pt\ht\vectexbox,%
     \strip@pt\dimexpr\dp\vectexbox+\vectexfloor\relax}%
-  \usebox{\vectexbox}%
-}
+  \usebox{\vectexbox}}
 \makeatother
 """
+# \vectexmeasure{i} <body> \vectexmeasured is \sbox{\vectexbox}{<body>} with
+# the body left in place rather than read as an argument, which would fix its
+# catcodes first and break \verb, or \url with a % in it.
 
 
 # pdfTeX misplaces the first glyph of a page whose baseline lies exactly on the
@@ -201,13 +206,13 @@ def _measured_tex_body(index: int, source: str) -> str:
     # while a trailing space widens a measured box by a space.
     source = source.strip()
     if _is_box_compatible_body(source):
-        # End a final comment before adding the macro's closing brace.
+        # End a final comment before the macro that closes the box.
         if any(
             match.group(1) is not None and match.end() == len(source)
             for match in _TEX_COMMENT_RE.finditer(source)
         ):
             source += "\n"
-        return f"\\vectexmeasure{{{index}}}{{{source}}}"
+        return f"\\vectexmeasure{{{index}}}{source}\\vectexmeasured"
     tightened = _tightened_display_body(source)
     if tightened is not None:
         return tightened

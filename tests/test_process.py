@@ -56,7 +56,7 @@ def test_tex_compiler_constructs_safe_argv(
     assert "--extra" in seen[0]
     assert seen[0][-1].endswith("document.tex")
     tex = (tmp_path / "document.tex").read_text()
-    assert "\\vectexmeasure{0}{x^2}" in tex
+    assert "\\vectexmeasure{0}x^2\\vectexmeasured" in tex
 
 
 def test_default_document_crops_and_explicit_class_wins() -> None:
@@ -106,7 +106,7 @@ def test_explicit_full_page_does_not_report_a_box_relative_baseline(
 def test_inline_tex_bodies_are_box_compatible(source: str) -> None:
     assert _is_box_compatible_body(source)
     document = _tex_document_many((source,), "")
-    assert f"\\vectexmeasure{{0}}{{{source}}}" in document
+    assert f"\\vectexmeasure{{0}}{source}\\vectexmeasured" in document
 
 
 @pytest.mark.parametrize(
@@ -199,9 +199,9 @@ def test_trailing_whitespace_does_not_change_a_measured_box() -> None:
 
 
 @pytest.mark.parametrize("ending", ["", "\n", "\r\n"])
-def test_trailing_comment_cannot_swallow_the_measurement_brace(ending: str) -> None:
+def test_trailing_comment_cannot_swallow_the_closing_macro(ending: str) -> None:
     document = _tex_document_many((f"$x$% comment{ending}",), "")
-    assert "\\vectexmeasure{0}{$x$% comment\n}" in document
+    assert "\\vectexmeasure{0}$x$% comment\n\\vectexmeasured" in document
 
 
 def test_comment_delimiters_do_not_change_body_classification() -> None:
@@ -209,7 +209,7 @@ def test_comment_delimiters_do_not_change_body_classification() -> None:
     assert _is_box_compatible_body("$x$\n% a comment-only line\n$y$")
     assert not _is_box_compatible_body("% $\n\\begin{align*}x&=y\\end{align*}")
     document = _tex_document_many((r"50\%",), "")
-    assert r"\vectexmeasure{0}{50\%}" in document
+    assert r"\vectexmeasure{0}50\%\vectexmeasured" in document
 
 
 def test_vertical_prose_does_not_use_a_zero_width_paragraph() -> None:

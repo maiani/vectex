@@ -259,3 +259,19 @@ def test_real_flat_fill_does_not_warn() -> None:
             r"\begin{tikzpicture}\fill[blue] (0,0) circle (1);\end{tikzpicture}",
             extra_packages=["tikz"],
         )
+
+
+@pytest.mark.parametrize(
+    ("source", "packages"),
+    [
+        (r"\verb|a_b%c|", ()),
+        (r"data: \url{https://example.org/a%20b_c#d}", ("url",)),
+    ],
+)
+def test_real_catcode_changing_commands_are_measured(source, packages) -> None:
+    # The measured box must not read the body as a macro argument first.
+    if shutil.which("pdflatex") is None or shutil.which("dvisvgm") is None:
+        pytest.skip("pdflatex and dvisvgm are required")
+    fragment = vectex.render(source, extra_packages=packages)
+    assert fragment.width > 0
+    assert fragment.baseline is not None

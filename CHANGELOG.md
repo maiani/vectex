@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such pages `01`, `02`, ..., and VecTeX looked for `1`, `2`, ..., so every
   batch that large failed with `ConversionError`.
 - A non-numeric `baseline=` raises `ConfigurationError` instead of `TypeError`.
+- `\verb`, and `\url` with a `%` or `#` in it, work in inline and prose labels.
+  The measured box read the whole body as a macro argument, which fixes
+  catcodes before these commands can change them, so compilation failed.
 - Adjacent `\[...\]` and `$$...$$` display blocks now form a cropped stack of
   centered rows instead of being rewritten as one malformed formula. Mixed
   delimiters, comments, and nested math environments are supported.
