@@ -19,6 +19,7 @@ from .exceptions import (
     EmptyRenderWarning,
     InvalidSVGError,
     UnsafeSVGError,
+    _quoted_source,
 )
 from .fragment import VectexFragment
 
@@ -268,10 +269,9 @@ def _warn_if_empty(group: etree._Element, source: str) -> None:
         # Naming the source keeps each empty render from being folded into the
         # first by the default filter, and skipping VecTeX's own frames points
         # the warning at the caller's line.
-        text = " ".join(source.split())
-        excerpt = text if len(text) <= 60 else f"{text[:57]}..."
         warnings.warn(
-            f"VecTeX rendered {excerpt!r} as an SVG with no graphical elements "
+            f"VecTeX rendered {_quoted_source(source)} as an SVG with no "
+            "graphical elements "
             "outside definitions. The source may be intentionally blank, or the "
             "converter may have dropped unsupported content (for example PDF "
             "shadings from TikZ \\shade or ball color). Try flat fills for "

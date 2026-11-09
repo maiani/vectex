@@ -9,6 +9,12 @@ class VectexError(Exception):
     """Base class for all expected VecTeX failures."""
 
 
+def _quoted_source(source: str) -> str:
+    """A short, one-line quotation of a TeX source for messages."""
+    text = " ".join(source.split())
+    return repr(text if len(text) <= 60 else f"{text[:57]}...")
+
+
 class EmptyRenderWarning(UserWarning):
     """A normalized fragment contains no graphical elements to render."""
 
@@ -43,13 +49,17 @@ class ExternalToolError(VectexError):
         stdout: str = "",
         stderr: str = "",
         timed_out: bool = False,
+        diagnostic: str | None = None,
     ) -> None:
         self.argv = tuple(argv)
         self.returncode = returncode
         self.stdout = stdout
         self.stderr = stderr
         self.timed_out = timed_out
-        diagnostic = stderr.strip() or stdout.strip()
+        # A tool that knows its own output can summarize it; the full output
+        # stays on stdout and stderr either way.
+        if diagnostic is None:
+            diagnostic = stderr.strip() or stdout.strip()
         detail = f"{self.stage} failed: {message}"
         if diagnostic:
             detail += f"\n{diagnostic}"

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
-from .exceptions import CompilationError, ConfigurationError
+from .exceptions import CompilationError, ConfigurationError, _quoted_source
 from .process import find_executable, run_process
 
 _DOCUMENT_CLASS_RE = re.compile(r"\\documentclass\s*(?:\[([^]]*)\]\s*)?\{([^}]+)\}")
@@ -18,6 +18,9 @@ _DISPLAY_GAP_RE = re.compile(r"(?:\s|%[^\r\n]*(?:\r\n?|\n|$))*")
 _DISPLAY_TOKEN_RE = re.compile(
     r"%[^\r\n]*(?:\r\n?|\n|$)|\\[A-Za-z@]+|\\[^\r\n]|\$\$|[{}]"
 )
+# The first line of a TeX error: "! message", or "file:line: message" under
+# -file-line-error. "==> Fatal error occurred" follows it and is not one.
+_TEX_ERROR_RE = re.compile(r"^(?:!|(?P<file>.+?):(?P<line>\d+):) (?P<message>\S.*)$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,15 +87,10 @@ class TeXCompiler:
         request = requests[0]
         _validate_batch_requests(requests)
         executable = find_executable(self.name, request.executable or self.name)
-        input_path = request.workdir / "document.tex"
         output_path = request.workdir / "document.pdf"
-        input_path.write_text(
-            _tex_document_many(
-                tuple(item.source for item in requests),
-                request.preamble,
-            ),
-            encoding="utf-8",
-        )
+        sources = tuple(item.source for item in requests)
+        document, spans = _tex_document(sources, request.preamble)
+        (request.workdir / "document.tex").write_text(document, encoding="utf-8")
         argv = (
             executable,
             "-interaction=nonstopmode",
@@ -101,13 +99,18 @@ class TeXCompiler:
             "-no-shell-escape",
             f"-output-directory={request.workdir}",
             *request.extra_args,
-            str(input_path),
+            # Relative to the working directory, so that TeX's error lines are
+            # not prefixed, and wrapped at 79 columns, by a temporary path.
+            "document.tex",
         )
         completed = run_process(
             argv,
             cwd=request.workdir,
             timeout=request.timeout,
             error_type=CompilationError,
+            diagnose=lambda stdout, stderr: _tex_error_report(
+                f"{stdout}\n{stderr}", sources, spans
+            ),
         )
         if not output_path.is_file():
             raise CompilationError(
@@ -133,37 +136,94 @@ class TeXCompiler:
         )
 
 
-def _tex_document_many(
-    sources: Sequence[str],
-    preamble: str,
-) -> str:
+def _tex_document_many(sources: Sequence[str], preamble: str) -> str:
+    return _tex_document(sources, preamble)[0]
+
+
+def _tex_document(
+    sources: Sequence[str], preamble: str
+) -> tuple[str, tuple[tuple[int, int], ...]]:
+    """The batch document, and the first and last line of each source's page."""
     preamble = _resolve_tex_preamble(preamble, ())
     cropped = _uses_cropped_pages(preamble)
     header = f"{preamble if preamble.strip() else _DEFAULT_PREAMBLE}\n"
     if cropped:
         header += (
             "\\usepackage[active,tightpage]{preview}\n\\setlength\\PreviewBorder{0pt}\n"
+            + _METRICS_PREAMBLE
+            + _PDFTEX_FLOOR
         )
-    pages = []
-    for index, source in enumerate(sources):
-        content = _measured_tex_body(index, source)
-        if not cropped:
-            if index:
-                pages.append("\\newpage\n")
-            pages.append(content)
-        else:
-            pages.append(f"\\begin{{preview}}\n{content}\n\\end{{preview}}\n")
-    if cropped:
-        header += _METRICS_PREAMBLE + _PDFTEX_FLOOR
     else:
         header += _METRICS_PREAMBLE
-    return (
-        header + "\\pagestyle{empty}\n"
-        "\\begin{document}\n"
-        + "".join(pages)
-        + "\\immediate\\closeout\\vectexmetrics\n"
+    header += "\\pagestyle{empty}\n\\begin{document}\n"
+    pages = []
+    spans = []
+    line = header.count("\n") + 1
+    for index, source in enumerate(sources):
+        content = _measured_tex_body(index, source)
+        if cropped:
+            page = f"\\begin{{preview}}\n{content}\n\\end{{preview}}\n"
+            first = line
+        else:
+            page = ("\\newpage\n" if index else "") + content
+            first = line + bool(index)
+        spans.append((first, line + page.rstrip("\n").count("\n")))
+        pages.append(page)
+        line += page.count("\n")
+    document = (
+        header + "".join(pages) + "\\immediate\\closeout\\vectexmetrics\n"
         "\\end{document}\n"
     )
+    return document, tuple(spans)
+
+
+def _tex_error_report(
+    log: str, sources: Sequence[str], spans: Sequence[tuple[int, int]]
+) -> str:
+    """The first TeX error in *log* with its context, placed in the batch.
+
+    The banner and package list that precede it are left out; where no error
+    can be found, the end of the log is the best summary.
+    """
+    lines = log.splitlines()
+    found = next(
+        (
+            (position, match)
+            for position, text in enumerate(lines)
+            if (match := _TEX_ERROR_RE.match(text)) is not None
+        ),
+        None,
+    )
+    if found is None:
+        return "\n".join(line for line in lines[-15:] if line.strip())
+    position, match = found
+    where = ""
+    if match["file"] is not None and Path(match["file"]).name != "document.tex":
+        where = f" in {match['file']}:{match['line']}"
+    elif match["file"] is not None and len(sources) > 1:
+        number = int(match["line"])
+        for index, (first, last) in enumerate(spans):
+            if first <= number <= last:
+                where = (
+                    f" in source {index + 1} of {len(sources)}, "
+                    f"{_quoted_source(sources[index])}"
+                )
+    report = [f"TeX error{where}: {match['message']}"]
+    # TeX shows where it stopped as pairs of lines, "<kind> text before" or
+    # "l.<n> text before", then the text after, indented to the break.
+    after_context = False
+    for text in lines[position + 1 : position + 12]:
+        if _TEX_ERROR_RE.match(text) or "==> Fatal error" in text:
+            break
+        if text.startswith("<") or re.match(r"l\.\d+ ", text):
+            report.append(text.rstrip())
+            after_context = True
+        elif after_context and text.strip():
+            report.append(text.rstrip())
+            after_context = False
+        else:
+            after_context = False
+    return "\n".join(report)
 
 
 _METRICS_PREAMBLE = r"""

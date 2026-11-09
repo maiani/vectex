@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from functools import cache
 from pathlib import Path
 
@@ -49,8 +49,13 @@ def run_process[ProcessFailure: ExternalToolError](
     cwd: Path,
     timeout: float,
     error_type: type[ProcessFailure],
+    diagnose: Callable[[str, str], str | None] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    """Run an argv list without a shell and translate failures."""
+    """Run an argv list without a shell and translate failures.
+
+    *diagnose* receives a failed run's stdout and stderr and may return the
+    part of them worth reading, which then stands in for them in the message.
+    """
     args = [str(arg) for arg in argv]
     try:
         completed = subprocess.run(
@@ -70,6 +75,7 @@ def run_process[ProcessFailure: ExternalToolError](
             stdout=stdout,
             stderr=stderr,
             timed_out=True,
+            diagnostic=diagnose(stdout, stderr) if diagnose else None,
         ) from exc
     if completed.returncode != 0:
         raise error_type(
@@ -78,6 +84,9 @@ def run_process[ProcessFailure: ExternalToolError](
             returncode=completed.returncode,
             stdout=completed.stdout,
             stderr=completed.stderr,
+            diagnostic=(
+                diagnose(completed.stdout, completed.stderr) if diagnose else None
+            ),
         )
     return completed
 

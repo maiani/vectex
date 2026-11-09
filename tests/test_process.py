@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import re
 import subprocess
 from pathlib import Path
@@ -17,7 +18,13 @@ from vectex import (
     MissingExecutableError,
     TeXCompiler,
 )
-from vectex.compiler import _display_bodies, _is_box_compatible_body, _tex_document_many
+from vectex.compiler import (
+    _display_bodies,
+    _is_box_compatible_body,
+    _tex_document,
+    _tex_document_many,
+    _tex_error_report,
+)
 from vectex.process import find_executable, run_process
 
 
@@ -327,3 +334,100 @@ def test_cropped_pages_keep_a_depthless_baseline_off_the_bottom_edge() -> None:
     assert r"\dimexpr\dp\vectexbox+\vectexfloor\relax" in cropped
     full_page = _tex_document_many(("$x$",), r"\documentclass{article}")
     assert "PreviewBbAdjust" not in full_page
+
+
+_UNDEFINED_LOG = """\
+This is pdfTeX, Version 3.141592653-2.6-1.40.28 (TeX Live 2025)
+(./document.tex
+LaTeX2e <2025-11-01>
+(/usr/share/texlive/texmf-dist/tex/latex/standalone/standalone.cls)
+Preview: Tightpage 0 -66 0 0
+[1{/var/lib/texmf/fonts/map/pdftex/updmap/pdftex.map}]
+./document.tex:{line}: Undefined control sequence.
+<recently read> \\foo 
+                     
+l.{line} \\vectexmeasure{1}$\\foo
+                           $\\vectexmeasured
+./document.tex:{line}:  ==> Fatal error occurred, no output PDF 
+file produced!
+Transcript written on document.log.
+"""  # The trailing spaces are TeX's; the report strips them.
+
+
+def test_tex_error_report_leads_with_the_error_and_names_the_source() -> None:
+    sources = ("$a$", r"$\foo$", "$c$")
+    document, spans = _tex_document(sources, "")
+    line = spans[1][0] + 1  # the line inside the preview environment
+    assert r"$\foo$" in document.splitlines()[line - 1]
+    report = _tex_error_report(
+        _UNDEFINED_LOG.replace("{line}", str(line)), sources, spans
+    )
+    assert report.splitlines() == [
+        r"TeX error in source 2 of 3, '$\\foo$': Undefined control sequence.",
+        r"<recently read> \foo",
+        rf"l.{line} \vectexmeasure{{1}}$\foo",
+        r"                           $\vectexmeasured",
+    ]
+
+
+def test_tex_error_report_of_one_source_or_another_file() -> None:
+    _, spans = _tex_document(("$x$",), "")
+    single = _tex_error_report(
+        _UNDEFINED_LOG.replace("{line}", str(spans[0][0])), ("x",), spans
+    )
+    assert single.startswith("TeX error: Undefined control sequence.")
+    package = _tex_error_report(
+        "/texmf/tex/latex/foo/foo.sty:12: Missing number.\n", ("x", "y"), spans * 2
+    )
+    assert package == "TeX error in /texmf/tex/latex/foo/foo.sty:12: Missing number."
+    latex = _tex_error_report(
+        "! LaTeX Error: File `nosuchpkg.sty' not found.\n\n"
+        "Type X to quit or <RETURN> to proceed,\n"
+        "./document.tex:4: Emergency stop.\n",
+        ("x",),
+        spans,
+    )
+    assert latex == "TeX error: LaTeX Error: File `nosuchpkg.sty' not found."
+
+
+def test_tex_error_report_without_an_error_keeps_the_end_of_the_log() -> None:
+    log = "\n".join(f"line {number}" for number in range(40))
+    report = _tex_error_report(log, ("x",), ((1, 1),))
+    assert report.splitlines() == [f"line {number}" for number in range(25, 40)]
+
+
+@pytest.mark.parametrize("preamble", ["", r"\documentclass{article}"])
+def test_tex_document_spans_cover_each_source(preamble: str) -> None:
+    sources = ("$a$", "first\n$b$ second", r"\begin{align*}c&=d\end{align*}")
+    document, spans = _tex_document(sources, preamble)
+    lines = document.splitlines()
+    assert document == _tex_document_many(sources, preamble)
+    for source, (first, last) in zip(sources, spans, strict=True):
+        assert first <= last
+        page = "\n".join(lines[first - 1 : last])
+        assert all(part in page for part in source.splitlines())
+    assert all(a[1] < b[0] for a, b in itertools.pairwise(spans))
+
+
+def test_run_process_lets_the_tool_summarize_its_failure(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *_args, **_kwargs: subprocess.CompletedProcess(
+            ["tool"], 1, "banner\npackages\n! the error", ""
+        ),
+    )
+    with pytest.raises(CompilationError) as error:
+        run_process(
+            ["tool"],
+            cwd=tmp_path,
+            timeout=1,
+            error_type=CompilationError,
+            diagnose=lambda stdout, _stderr: stdout.splitlines()[-1],
+        )
+    assert str(error.value) == (
+        "compilation failed: process exited with status 1\n! the error"
+    )
+    assert error.value.stdout == "banner\npackages\n! the error"

@@ -275,3 +275,14 @@ def test_real_catcode_changing_commands_are_measured(source, packages) -> None:
     fragment = vectex.render(source, extra_packages=packages)
     assert fragment.width > 0
     assert fragment.baseline is not None
+
+
+def test_real_tex_error_names_the_failing_source() -> None:
+    if shutil.which("pdflatex") is None or shutil.which("dvisvgm") is None:
+        pytest.skip("pdflatex and dvisvgm are required")
+    with pytest.raises(vectex.CompilationError) as error:
+        vectex.render_many(["$a$", r"$\foo$", "$c$"])
+    message = str(error.value)
+    assert r"TeX error in source 2 of 3, '$\\foo$': Undefined control" in message
+    assert "This is pdfTeX" not in message  # the banner stays in stdout
+    assert "This is pdfTeX" in error.value.stdout

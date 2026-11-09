@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Invalid or missing identities are rejected before compilation when caching
   is enabled; uncached custom components need no new methods.
 
+### Changed
+
+- A TeX failure's message leads with the TeX error and its context instead of
+  the whole log, and in a batch names the failing source, as in
+  `TeX error in source 2 of 3, '$\\foo$': Undefined control sequence.` The full
+  log is still the exception's `stdout`. TeX now receives its input as a path
+  relative to the working directory, which keeps error lines short.
+
 ### Fixed
 
 - `render_many()` works for batches of ten or more sources. dvisvgm numbers

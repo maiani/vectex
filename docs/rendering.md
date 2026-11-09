@@ -51,7 +51,24 @@ fragment = vectex.render(
 
 Arguments are sequences, never shell command strings. VecTeX does not invoke a
 shell. A failed command or timeout raises a structured `CompilationError` or
-`ConversionError` containing the command context.
+`ConversionError` containing the command context: `argv`, `returncode`,
+`stdout`, `stderr`, and `timed_out`.
+
+The message of a TeX failure leaves out the banner and package list and leads
+with the first TeX error and the context TeX prints for it. When the error lies
+in one source of a batch, the message names it:
+
+```text
+compilation failed: process exited with status 1
+TeX error in source 2 of 3, '$\\foo$': Undefined control sequence.
+<recently read> \foo
+l.28 \vectexmeasure{1}$\foo
+                           $\vectexmeasured
+```
+
+The `l.` lines show the document VecTeX built, so a label appears between
+`\vectexmeasure{n}` and `\vectexmeasured`. The full log is the exception's
+`stdout`.
 
 The CLI has the corresponding repeatable `--executable NAME=PATH` option:
 

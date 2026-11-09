@@ -212,7 +212,11 @@ fragment = vectex.render(
 
 Argument options are sequences, never shell strings, and VecTeX never uses
 `shell=True`. Nonzero exits and timeouts raise `CompilationError` or
-`ConversionError` carrying argv, return code, stdout, and stderr. Applications
+`ConversionError` carrying argv, return code, stdout, and stderr. A TeX
+failure's message is the TeX error and its context rather than the whole log,
+and in a batch it names the source that failed, as in
+`TeX error in source 2 of 3, '$\\foo$': Undefined control sequence.`; the
+full log stays in `stdout`. Applications
 may implement the `Compiler` and `Converter` protocols and pass component
 objects instead of built-in names.
 
