@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+import os
 import re
 import uuid
 import warnings
@@ -27,6 +28,9 @@ VECTEX_NS = "https://vectex.dev/ns/metadata/1"
 TEXTEXT_NS = "http://www.iki.fi/pav/software/textext/"
 METADATA_VERSION = "1"
 TEXTEXT_COMPAT_VERSION = "1.13.0"
+# Warnings skip frames under this prefix; the separator stops it matching a
+# sibling such as vectex_extras.
+_PACKAGE_DIRECTORY = os.path.dirname(os.path.abspath(__file__)) + os.sep
 
 _UNSAFE_ELEMENTS = frozenset(
     {
@@ -209,7 +213,7 @@ class Normalizer:
 
         _clean_whitespace(group)
         _sort_attributes(group)
-        _warn_if_empty(group)
+        _warn_if_empty(group, source)
         serialized = etree.tostring(
             group,
             encoding="utf-8",
@@ -230,7 +234,7 @@ class Normalizer:
         )
 
 
-def _warn_if_empty(group: etree._Element) -> None:
+def _warn_if_empty(group: etree._Element, source: str) -> None:
     """Flag structurally empty output, without pretending to evaluate SVG paint."""
     graphics = {
         "path",
@@ -261,13 +265,19 @@ def _warn_if_empty(group: etree._Element) -> None:
         return local in graphics or any(has_graphics(child) for child in element)
 
     if not has_graphics(group):
+        # Naming the source keeps each empty render from being folded into the
+        # first by the default filter, and skipping VecTeX's own frames points
+        # the warning at the caller's line.
+        text = " ".join(source.split())
+        excerpt = text if len(text) <= 60 else f"{text[:57]}..."
         warnings.warn(
-            "Rendered SVG contains no graphical elements outside definitions. "
-            "The source may be intentionally blank, or the converter may have "
-            "dropped unsupported content (for example PDF shadings from TikZ "
-            "\\shade or ball color). Try flat fills for shaded drawings.",
+            f"VecTeX rendered {excerpt!r} as an SVG with no graphical elements "
+            "outside definitions. The source may be intentionally blank, or the "
+            "converter may have dropped unsupported content (for example PDF "
+            "shadings from TikZ \\shade or ball color). Try flat fills for "
+            "shaded drawings.",
             EmptyRenderWarning,
-            stacklevel=3,
+            skip_file_prefixes=(_PACKAGE_DIRECTORY,),
         )
 
 

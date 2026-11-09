@@ -234,7 +234,7 @@ def render_many(
         if cached is None:
             misses.append(index)
         else:
-            _warn_if_empty(cached.to_lxml())
+            _warn_if_empty(cached.to_lxml(), cached.source)
             results[index] = cached
 
     for indices in _compilation_groups(items, misses):

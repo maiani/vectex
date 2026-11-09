@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import inspect
+import warnings
 from pathlib import Path
 
 import pytest
@@ -454,6 +455,27 @@ def test_empty_render_warning_survives_cache_hits(tmp_path) -> None:
         with pytest.warns(vectex.EmptyRenderWarning, match="no graphical elements"):
             vectex.render("x", engine=compiler, converter=converter, cache_dir=tmp_path)
     assert compiler.calls == converter.calls == 1
+
+
+def test_empty_render_warnings_name_the_source_and_point_at_the_caller(
+    tmp_path,
+) -> None:
+    compiler = IdentifiedCompiler()
+    converter = IdentifiedConverter(b'<svg viewBox="0 0 20 10"><g/></svg>')
+    options = {"engine": compiler, "converter": converter, "cache_dir": tmp_path}
+    with warnings.catch_warnings(record=True) as caught:
+        # Python's default filter shows a warning once per message and line.
+        warnings.simplefilter("default")
+        for source in (r"\phantom{a}", r"\phantom{b}"):
+            vectex.render(source, **options)
+        vectex.render_many([r"\phantom{a}"], **options)  # a cache hit
+    assert compiler.calls == 2
+    assert [str(w.message).split(" as ")[0] for w in caught] == [
+        r"VecTeX rendered '\\phantom{a}'",
+        r"VecTeX rendered '\\phantom{b}'",
+        r"VecTeX rendered '\\phantom{a}'",
+    ]
+    assert {w.filename for w in caught} == {__file__}
 
 
 def test_refresh_recompiles_and_replaces_the_record(

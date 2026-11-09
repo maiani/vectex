@@ -179,8 +179,10 @@ patterns, opacity, and `pgfplots` axes convert normally.
 
 VecTeX emits `EmptyRenderWarning` when the normalized SVG contains no graphical
 elements outside definitions, including on cache hits. The fragment is still
-returned, since intentionally blank TeX is valid. To make this a failure in a
-figure build:
+returned, since intentionally blank TeX is valid. The message quotes the source
+and the warning is attributed to the line that called `render()` or
+`render_many()`, so every empty label in a build is reported, not just the
+first. To make this a failure in a figure build:
 
 ```python
 import warnings

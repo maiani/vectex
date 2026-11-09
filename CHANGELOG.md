@@ -12,7 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `EmptyRenderWarning` reports normalized SVGs with no graphical elements
   outside definitions, including cached renders. It flags shading-only drawings
   dropped by dvisvgm; callers can promote it to an error or suppress it for
-  intentionally blank content. It does not detect partial rendering loss.
+  intentionally blank content. It does not detect partial rendering loss. The
+  message names the source and the warning points at the calling line, so
+  each empty label in a figure build is reported, not just the first.
 - Custom compiler and converter objects can use the disk cache by providing
   `identity() -> str`, a stable, nonempty implementation/configuration identity.
   Invalid or missing identities are rejected before compilation when caching
