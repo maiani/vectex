@@ -3,7 +3,7 @@
 [![Test](https://github.com/maiani/vectex/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/maiani/vectex/actions/workflows/test.yml)
 [![PyPI](https://img.shields.io/pypi/v/vectex.svg)](https://pypi.org/project/vectex/)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![License](https://img.shields.io/badge/license-MIT-3DA639)](https://github.com/maiani/vectex/blob/v0.4.1/LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-3DA639)](https://github.com/maiani/vectex/blob/v0.5.0/LICENSE)
 
 VecTeX compiles TeX source into one self-contained SVG `<g>` fragment, so
 equations and labels in a figure are generated from code and stay editable
@@ -12,7 +12,7 @@ regenerated and diffed in version control; the fragment is also an editable
 TexText object once inserted into an Inkscape document.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/maiani/vectex/v0.4.1/docs/images/readme.svg" alt="The time-dependent Schrodinger equation typeset by TeX as an SVG fragment" width="640">
+  <img src="https://raw.githubusercontent.com/maiani/vectex/v0.5.0/docs/images/readme.svg" alt="The time-dependent Schrodinger equation typeset by TeX as an SVG fragment" width="640">
 </p>
 
 <p align="center"><sub>One display equation, compiled by real TeX into an SVG fragment, from <code>docs/readme_figure.py</code>.</sub></p>
@@ -136,10 +136,10 @@ arrow = vectex.render(
 
 `extra_packages` emits only `\usepackage` lines, so `\usetikzlibrary`,
 `\pgfplotsset`, and package options need a complete `preamble`.
-[`examples/bloch_sphere.py`](https://github.com/maiani/vectex/blob/v0.4.1/examples/bloch_sphere.py) is a worked example, and
-[`examples/figure_labels.py`](https://github.com/maiani/vectex/blob/v0.4.1/examples/figure_labels.py) renders a batch of
+[`examples/bloch_sphere.py`](https://github.com/maiani/vectex/blob/v0.5.0/examples/bloch_sphere.py) is a worked example, and
+[`examples/figure_labels.py`](https://github.com/maiani/vectex/blob/v0.5.0/examples/figure_labels.py) renders a batch of
 labels in one compilation. The
-[rendering guide](https://github.com/maiani/vectex/blob/v0.4.1/docs/rendering.md#tikz-pictures) records one converter
+[rendering guide](https://github.com/maiani/vectex/blob/v0.5.0/docs/rendering.md#tikz-pictures) records one converter
 limitation: `dvisvgm` does not translate PDF shadings, so `\shade` and
 `ball color` can yield a correctly sized fragment with nothing painted in it.
 VecTeX emits `EmptyRenderWarning` for SVGs without graphical elements outside
@@ -236,10 +236,10 @@ failed, as in `TeX error in source 2 of 3, '$\\foo$': Undefined control sequence
 the full log stays in `stdout`. A missing executable raises
 `MissingExecutableError`, which is not a `CompilationError`; every VecTeX
 error derives from `VectexError`, and the
-[rendering guide](https://github.com/maiani/vectex/blob/v0.4.1/docs/rendering.md#errors)
+[rendering guide](https://github.com/maiani/vectex/blob/v0.5.0/docs/rendering.md#errors)
 lists them. Applications may implement the `Compiler` and `Converter` protocols
 and pass
-[component objects](https://github.com/maiani/vectex/blob/v0.4.1/docs/rendering.md#custom-components)
+[component objects](https://github.com/maiani/vectex/blob/v0.5.0/docs/rendering.md#custom-components)
 instead of built-in names.
 
 ## Batch rendering and disk cache
@@ -248,7 +248,7 @@ instead of built-in names.
 while preserving each expression's crop and baseline. A source may also be a
 `RenderItem` carrying any option that shapes its fragment; options left as
 `None` take the batch value
-([merge rules](https://github.com/maiani/vectex/blob/v0.4.1/docs/rendering.md#batches-and-persistent-cache)).
+([merge rules](https://github.com/maiani/vectex/blob/v0.5.0/docs/rendering.md#batches-and-persistent-cache)).
 Items that can share a compilation are grouped, so labels differing only in
 size still cost one invocation, while an item with its own preamble or engine
 forms its own group. Fragments come back in input order. `render()` also
@@ -269,7 +269,7 @@ warns with `CacheWarning`.
 `refresh=True` recompiles every item of the call and is ignored without a
 cache. `clear_cache()` removes only VecTeX's records and returns how many it
 removed. A custom component is cached only if it has an `identity()` method
-([custom components](https://github.com/maiani/vectex/blob/v0.4.1/docs/rendering.md#custom-components));
+([custom components](https://github.com/maiani/vectex/blob/v0.5.0/docs/rendering.md#custom-components));
 with a cache enabled, by either route, a component without one and
 `unique_ids=True` raise `ConfigurationError`. Enabling caching or refreshing a
 record does not change SVG IDs or serialization.
@@ -334,7 +334,7 @@ of intermediate records may change in any release. The package ships a
 **Versioning.** VecTeX follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Before 1.0 a minor release may still break the public API, but never silently:
 every break is listed under `Changed` or `Removed` in
-[`CHANGELOG.md`](https://github.com/maiani/vectex/blob/v0.4.1/CHANGELOG.md). Patch releases never break it. 1.0 will freeze
+[`CHANGELOG.md`](https://github.com/maiani/vectex/blob/v0.5.0/CHANGELOG.md). Patch releases never break it. 1.0 will freeze
 the surface above for the 1.x series.
 
 **Output stability** is a separate and stronger promise: identical render inputs
@@ -400,11 +400,11 @@ direction, and VecTeX works the same against any destination that accepts SVG.
 
 ## Documentation
 
-- [Rendering](https://github.com/maiani/vectex/blob/v0.4.1/docs/rendering.md): the pipeline, baselines, batches and cache,
+- [Rendering](https://github.com/maiani/vectex/blob/v0.5.0/docs/rendering.md): the pipeline, baselines, batches and cache,
   custom components, TexText contract, trust policy, and errors
-- [Fragments](https://github.com/maiani/vectex/blob/v0.4.1/docs/fragments.md): placement, anchors, ids, colour, metadata, and
+- [Fragments](https://github.com/maiani/vectex/blob/v0.5.0/docs/fragments.md): placement, anchors, ids, colour, metadata, and
   caller integration
-- [Development](https://github.com/maiani/vectex/blob/v0.4.1/docs/development.md): toolchain and releases
+- [Development](https://github.com/maiani/vectex/blob/v0.5.0/docs/development.md): toolchain and releases
 
 Build the site locally with `uv run zensical build`.
 
