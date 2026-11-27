@@ -29,18 +29,23 @@ def tool_identity(executable: str, *, timeout: float = 10.0) -> str:
     process, and a tool that cannot report a version degrades to its path.
     """
     resolved = str(Path(shutil.which(executable) or executable).resolve())
+    report = tool_report(resolved, "--version", timeout=timeout)
+    return f"{resolved}|{report[0].strip()}" if report else resolved
+
+
+def tool_report(executable: str, *flags: str, timeout: float = 10.0) -> list[str]:
+    """The lines a tool prints when asked about itself, or none if it cannot say."""
     try:
         completed = subprocess.run(
-            [resolved, "--version"],
+            [executable, *flags],
             capture_output=True,
             text=True,
             timeout=timeout,
             check=False,
         )
     except (OSError, subprocess.SubprocessError):
-        return resolved
-    report = (completed.stdout or completed.stderr or "").strip().splitlines()
-    return f"{resolved}|{report[0].strip()}" if report else resolved
+        return []
+    return (completed.stdout or completed.stderr or "").strip().splitlines()
 
 
 def run_process[ProcessFailure: ExternalToolError](

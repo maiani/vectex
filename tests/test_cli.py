@@ -6,10 +6,12 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+import vectex
 from vectex.cli import app
 from vectex.exceptions import (
     CacheWarning,
     CompilationError,
+    ConfigurationError,
     MissingExecutableError,
 )
 from vectex.normalizer import Normalizer
@@ -334,3 +336,55 @@ def test_cli_prints_warnings_plainly(monkeypatch, simple_svg: bytes) -> None:
     assert result.exit_code == 0
     assert "Warning: cache unwritable" in result.stderr
     assert result.stdout == f"{fragment.to_svg()}\n"
+
+
+def _report(ok: bool):
+    tool = vectex.Tool("pdflatex", "/tex/bin/pdflatex", "pdfTeX")
+    return vectex.EnvironmentReport(
+        vectex="0",
+        python="3",
+        platform="Linux",
+        engine=tool,
+        converter=vectex.Tool("dvisvgm", "/tex/bin/dvisvgm", "dvisvgm 3.6"),
+        pdf_readers={"mutool": "1.27.0"},
+        render_error=None if ok else "TeX error",
+    )
+
+
+@pytest.mark.parametrize(("ok", "status"), [(True, 0), (False, 1)])
+def test_check_prints_the_report_and_exits_by_the_test_render(
+    monkeypatch, ok: bool, status: int
+) -> None:
+    seen = {}
+    monkeypatch.setattr(
+        "vectex.cli.check_environment",
+        lambda *source, **kwargs: seen.update(source=source, **kwargs) or _report(ok),
+    )
+
+    result = runner.invoke(app, ["--check", "--extra-package", "bm", r"$\bm{x}$"])
+
+    assert result.exit_code == status
+    assert result.stdout == f"{_report(ok)}\n"
+    assert seen["source"] == (r"$\bm{x}$",)
+    assert seen["extra_packages"] == ("bm",)
+
+
+def test_check_without_a_source_tests_its_own_formula(monkeypatch) -> None:
+    seen = {}
+    monkeypatch.setattr(
+        "vectex.cli.check_environment",
+        lambda *source, **kwargs: seen.update(source=source) or _report(True),
+    )
+
+    assert runner.invoke(app, ["--check"]).exit_code == 0
+    assert seen["source"] == ()
+
+
+def test_check_reports_a_bad_option_as_usage(monkeypatch) -> None:
+    def check(*source, **kwargs):
+        raise ConfigurationError("Unsupported TeX engine: 'foo'")
+
+    monkeypatch.setattr("vectex.cli.check_environment", check)
+    result = runner.invoke(app, ["--check", "--engine", "foo"])
+
+    assert result.exit_code == 2

@@ -8,7 +8,7 @@ from typing import Protocol, runtime_checkable
 
 from .compiler import CompilationResult
 from .exceptions import ConfigurationError, ConversionError
-from .process import find_executable, run_process
+from .process import find_executable, run_process, tool_report
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +119,25 @@ class DvisvgmConverter:
             )
             for path in output_paths
         )
+
+
+def dvisvgm_libraries(executable: str) -> dict[str, str]:
+    """The libraries a dvisvgm executable reports, by name: Ghostscript, mutool, ...
+
+    dvisvgm reads PDF through one of these, so which it has decides whether it
+    can convert VecTeX's intermediate at all.
+    """
+    libraries = {}
+    for line in tool_report(executable, "-V1"):
+        name, separator, version = line.partition(":")
+        if (
+            separator
+            and name.strip()
+            and version.strip()
+            and not name.startswith("dvisvgm")
+        ):
+            libraries[name.strip()] = version.strip()
+    return libraries
 
 
 def converter_from_name(name: str) -> Converter:

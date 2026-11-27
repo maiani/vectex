@@ -40,6 +40,19 @@ sudo apt install texlive-latex-extra dvisvgm mupdf-tools
 sudo apt install texlive-xetex texlive-luatex   # only for xelatex and lualatex
 ```
 
+`vectex --check` shows what VecTeX finds: the engine and dvisvgm, their
+versions, and what dvisvgm reads PDF with. It then test-renders a formula and
+exits with status 1 if that fails:
+
+```text
+$ vectex --check
+VecTeX 0.5.0, Python 3.12.13, Linux-7.0.0-43-generic-x86_64-with-glibc2.43
+engine     pdflatex  /usr/bin/pdflatex  pdfTeX 3.141592653-2.6-1.40.28 (TeX Live 2025/Debian)
+converter  dvisvgm   /usr/bin/dvisvgm   dvisvgm 3.6
+PDF input  mutool 1.27.0, Ghostscript 10.06.0
+render     ok
+```
+
 The optional object-model adapters install with an extra:
 
 ```bash
@@ -119,7 +132,10 @@ for later TexText editing. `--cache-dir PATH` reuses render records,
 (repeatable) mirror the Python options. The converter, compiler and converter
 arguments, `baseline`, `unique_ids`, `textext_compatible`, `textext_alignment`,
 and batches have no command-line form. `vectex --help` lists everything;
-`vectex --version` reports the installed version. An invalid option exits with
+`vectex --version` reports the installed version, and `vectex --check` the
+tools it finds, test-rendering SOURCE, or a short formula, with the options
+given (see [Checking the environment](https://github.com/maiani/vectex/blob/v0.5.0/docs/rendering.md#checking-the-environment)).
+An invalid option exits with
 status 2 and usage text; a TeX error, a converter failure, or a missing tool
 exits with status 1.
 

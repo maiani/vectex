@@ -450,6 +450,37 @@ unused definitions are removed. Viewports and scaled geometry must be finite,
 and an explicit `id_prefix` must be a valid id prefix, as
 [Fragments](fragments.md#portability) describes.
 
+## Checking the environment
+
+Whether a render works depends on more than Python: the TeX installation, its
+packages and fonts, and dvisvgm with something to read PDF through.
+`check_environment` reports all of that, and proves it with a test render:
+
+```python
+report = vectex.check_environment()
+print(report)  # the table that `vectex --check` prints
+report.ok  # whether the test render succeeded
+report.engine, report.converter  # Tool(name, path, version); path None if not found
+report.pdf_readers  # {"mutool": "1.27.0", "Ghostscript": "10.06.0"}
+```
+
+It takes `render`'s `engine`, `preamble`, `extra_packages`,
+`executable_overrides`, and `timeout`, and a source to render in place of its
+own formula, so it checks the configuration a project actually uses; the test
+render bypasses the cache. A failed render is reported in `render_error`, with
+the TeX diagnostic, and not raised; an invalid option still raises
+`ConfigurationError`. `report.as_dict()` is plain, JSON-ready data: recorded
+beside a figure, it says which TeX produced it, since a regenerated figure can
+differ when the installation does.
+
+On the command line, `vectex --check` prints the report and exits with status 1
+when the test render fails, so a build can stop early. Give it a source and
+options to check those:
+
+```bash
+vectex --check '$\bm{x}$' --extra-package bm
+```
+
 ## Errors
 
 Every VecTeX error derives from `VectexError`, so `except vectex.VectexError`

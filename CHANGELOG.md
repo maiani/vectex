@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `check_environment()` and `vectex --check` report the TeX engine and dvisvgm
+  a render would use, with their paths and versions and what dvisvgm reads PDF
+  through, then prove it with a test render using the given engine, preamble,
+  and packages. A failure comes back with its TeX diagnostic; on the command
+  line it exits with status 1. `report.as_dict()` is JSON-ready, to record as
+  provenance beside a figure.
+
 - Python 3.15 is supported. Linux CI tests the supported range at its ends,
   now 3.12 and 3.15; macOS and Windows stay on 3.14.
 

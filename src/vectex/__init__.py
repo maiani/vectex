@@ -15,6 +15,7 @@ from .converter import (
     ConvertRequest,
     DvisvgmConverter,
 )
+from .environment import EnvironmentReport, Tool, check_environment
 from .exceptions import (
     CacheWarning,
     CompilationError,
@@ -46,16 +47,19 @@ __all__ = [
     "Converter",
     "DvisvgmConverter",
     "EmptyRenderWarning",
+    "EnvironmentReport",
     "InvalidSVGError",
     "MissingExecutableError",
     "Normalizer",
     "RenderItem",
     "TeXCompiler",
+    "Tool",
     "UnsafeSVGError",
     "UnsupportedBackendError",
     "VectexError",
     "VectexFragment",
     "__version__",
+    "check_environment",
     "clear_cache",
     "render",
     "render_many",

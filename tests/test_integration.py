@@ -401,3 +401,11 @@ def test_real_rows_have_the_same_horizontal_center(engine) -> None:
     assert float(glyphs[0].get("x")) == pytest.approx(
         float(glyphs[2].get("x")), abs=0.02
     )
+
+
+def test_real_environment_check_passes() -> None:
+    if not (shutil.which("pdflatex") and shutil.which("dvisvgm")):
+        pytest.skip("pdflatex and dvisvgm are required")
+    report = vectex.check_environment()
+    assert report.ok, str(report)
+    assert report.engine.version and report.converter.version

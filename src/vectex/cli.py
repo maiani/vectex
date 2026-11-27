@@ -12,6 +12,7 @@ import typer
 
 from . import __version__
 from .api import render
+from .environment import check_environment
 from .exceptions import ConfigurationError, VectexError
 
 
@@ -197,6 +198,17 @@ def main(
             help="Override an executable with NAME=PATH; repeat for more tools.",
         ),
     ] = None,
+    check: Annotated[
+        bool,
+        typer.Option(
+            "--check",
+            help=(
+                "Report the TeX engine and dvisvgm VecTeX finds, test-render "
+                "SOURCE (or a short formula) with these options, and exit; "
+                "status 1 if the render fails."
+            ),
+        ),
+    ] = False,
     version: Annotated[
         bool,
         typer.Option(
@@ -209,9 +221,24 @@ def main(
 ) -> None:
     """Render SOURCE and emit an SVG fragment or standalone SVG file."""
     del version
-    source_text = _source_text(source, input_path)
     preamble_text, textext_preamble_file = _preamble_text(preamble, preamble_file)
     executable_overrides = _executable_overrides(executable or ())
+    if check:
+        given = source is not None or input_path is not None
+        try:
+            report = check_environment(
+                *([_source_text(source, input_path)] if given else []),
+                engine=engine,
+                preamble=preamble_text,
+                extra_packages=tuple(extra_package or ()),
+                executable_overrides=executable_overrides or None,
+                timeout=timeout,
+            )
+        except ConfigurationError as exc:
+            raise typer.BadParameter(str(exc)) from exc
+        typer.echo(str(report))
+        raise typer.Exit(0 if report.ok else 1)
+    source_text = _source_text(source, input_path)
     if no_cache and cache_dir is not None:
         raise typer.BadParameter("--cache-dir and --no-cache are alternatives")
     try:

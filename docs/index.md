@@ -56,6 +56,9 @@ sudo apt install texlive-latex-extra dvisvgm mupdf-tools
 sudo apt install texlive-xetex texlive-luatex   # only for xelatex and lualatex
 ```
 
+Then `vectex --check` reports the engine and dvisvgm VecTeX finds and
+test-renders a formula; see [Checking the environment](rendering.md#checking-the-environment).
+
 ## Quick start
 
 ```python
