@@ -62,7 +62,11 @@ class EnvironmentReport:
         )
         rows.append(["PDF input", readers or "none reported"])
         # Pad every column but a row's last, which runs on.
-        widths = [max(len(r[i]) for r in rows if len(r) > i + 1) for i in range(3)]
+        # A column can be empty: with neither tool found, no row has a path.
+        widths = [
+            max((len(r[i]) for r in rows if len(r) > i + 1), default=0)
+            for i in range(3)
+        ]
         lines = [f"VecTeX {self.vectex}, Python {self.python}, {self.platform}"]
         for r in rows:
             cells = [

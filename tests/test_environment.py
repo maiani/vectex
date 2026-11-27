@@ -103,6 +103,26 @@ def test_a_missing_tool_is_reported_not_raised(monkeypatch, tools: list[dict]) -
     assert "render     failed: Cannot find the 'dvisvgm' executable" in str(report)
 
 
+def test_a_machine_without_tex_is_reported(monkeypatch, tools: list[dict]) -> None:
+    # The case the check exists for: nothing found, so no row has a path column.
+    monkeypatch.setattr("vectex.environment.shutil.which", lambda name: None)
+
+    def render(source, **kwargs):
+        raise MissingExecutableError("pdflatex", "pdflatex")
+
+    monkeypatch.setattr("vectex.environment.render", render)
+    lines = str(vectex.check_environment()).splitlines()
+
+    assert lines[1:4] == [
+        "engine     pdflatex  not found",
+        "converter  dvisvgm   not found",
+        "PDF input  none reported",
+    ]
+    assert lines[4].startswith(
+        "render     failed: Cannot find the 'pdflatex' executable"
+    )
+
+
 def test_a_tex_error_is_shown_with_its_report(monkeypatch, tools: list[dict]) -> None:
     def render(source, **kwargs):
         raise CompilationError(
