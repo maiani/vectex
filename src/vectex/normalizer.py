@@ -109,7 +109,11 @@ class Normalizer:
             not math.isfinite(baseline_ratio) or not 0 <= baseline_ratio <= 1
         ):
             raise ConfigurationError("baseline_ratio must be between zero and one")
-        prefix = _id_prefix(id_prefix)
+        prefix = (
+            _id_prefix(id_prefix)
+            if id_prefix is not None
+            else f"vx-{uuid.uuid4().hex[:12]}"
+        )
         root = _parse_svg(svg)
         _qualify_svg_namespace(root)
         # Validate the complete converter output before pruning anything. This
@@ -452,6 +456,23 @@ def _validate_and_map(
     return mapping
 
 
+def _reprefix_group(group: etree._Element, id_prefix: str) -> None:
+    """Rename IDs in a canonical fragment, preserving editable TeX verbatim."""
+    prefix = _id_prefix(id_prefix)
+    old_root = group.attrib["id"]
+    old_prefix = old_root.removesuffix("-root")
+    viewport = group.find(f"{{{SVG_NS}}}g")
+    if viewport is None:
+        raise InvalidSVGError("VecTeX fragment is missing its viewport")
+    mapping = {old_root: f"{prefix}-root"}
+    for element in viewport.iter():
+        if (old_id := element.get("id")) is not None:
+            mapping[old_id] = prefix + old_id.removeprefix(old_prefix)
+    group.set("id", mapping[old_root])
+    # The outer TexText attributes and VecTeX metadata can contain literal url(...).
+    _rewrite_references(viewport, mapping)
+
+
 def _rewrite_references(root: etree._Element, mapping: Mapping[str, str]) -> None:
     for element in root.iter():
         old_id = element.get("id")
@@ -596,8 +617,7 @@ def _sort_attributes(element: etree._Element) -> None:
         _sort_attributes(child)
 
 
-def _id_prefix(value: str | None) -> str:
-    prefix = f"vx-{uuid.uuid4().hex[:12]}" if value is None else value
+def _id_prefix(prefix: str) -> str:
     if not isinstance(prefix, str) or not _PREFIX_RE.fullmatch(prefix):
         raise ConfigurationError(
             "id_prefix must start with a letter or underscore and contain only "

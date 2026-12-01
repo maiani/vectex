@@ -19,7 +19,7 @@ broken into rows by `\\` is measured by its first row. Display and
 other vertical TeX bodies, and every body under a document class other than
 `standalone`, have `baseline=None` unless the caller supplies one explicitly.
 
-A caller's `baseline=` replaces any measured baseline. It is in TeX points
+A caller's `baseline=` replaces any measured baseline. It is in PDF points
 below the top of the cropped box at scale 1, and is multiplied by the effective
 scale like the rest of the geometry:
 
@@ -34,10 +34,10 @@ outside it is kept as given.
 ## Placing a fragment
 
 `width`, `height`, and the optional `baseline` are the whole placement
-interface: the fragment origin is its cropped top-left corner. They are in TeX
-points, the unit of the geometry; `width_px`, `height_px`, and `baseline_px`
-give the same in CSS px, the user unit of svg.py and drawsvg documents, which is
-what `to_svg_py()` and `to_drawsvg()` produce.
+interface. The fragment origin is its cropped top-left corner. Dimensions are
+in PDF points (72 per inch, written `bp` in TeX). A one-inch TeX rule thus has
+`width == 72` and `width_px == 96`. The `width_px`, `height_px`, and
+`baseline_px` properties give the lengths used by svg.py and drawsvg documents.
 
 Those two wrappers can also place the label for you. `x` and `y`, in the
 wrapper's unit, are where one point of its box goes: `anchor` names it across
@@ -88,9 +88,9 @@ from standard input.
 
 When their optional dependencies are installed, `to_svg_py()` and
 `to_drawsvg()` return insertable wrappers for `svg.py` and `drawsvg`. Both
-documents measure in CSS px, so by default the wrappers scale the label from TeX
-points to px (96/72) and it keeps its size: an 8 pt label is 8 pt there too, and
-`width_px` by `height_px`. `unit="pt"` gives the canonical group unscaled. Two
+documents measure in CSS px, so by default the wrappers scale the label from PDF
+points to px (96/72). The placed label is `width_px` by `height_px`.
+`unit="pt"` gives the canonical group unscaled. Two
 `svg.py` wrappers are equal exactly when they hold the same markup, so a
 document built from them compares and deduplicates as plain `svg.py` would.
 
@@ -119,8 +119,19 @@ prefix gets an input-position suffix
 ([Rendering](rendering.md#batches-and-persistent-cache) has the rules).
 
 Ids must be unique within a document, so a render inserted more than once into
-one SVG needs a different prefix for each copy. Give each copy its own
-`id_prefix`. `unique_ids=True` also works, but it draws a random prefix, so the
+one SVG needs a different prefix for each copy. Use `with_id_prefix()` on an
+already rendered fragment, including one returned from the disk cache:
+
+```python
+energy_a = vectex.render(r"$E = mc^2$", id_prefix="energy-a")
+energy_b = energy_a.with_id_prefix("energy-b")
+```
+
+The two groups are `energy-a-root` and `energy-b-root`. Each refers to its own
+glyphs and paint definitions. The method accepts the same explicit prefixes as
+`render()` and preserves the geometry, source, and TexText edit attributes.
+
+At render time, `unique_ids=True` draws a random prefix, so the
 output changes on every run and a build is no longer byte-identical; it cannot
 be combined with `id_prefix` or with a disk cache, including one enabled
 through `VECTEX_CACHE_DIR`, and either raises `ConfigurationError`; pass

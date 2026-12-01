@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from os import PathLike
 from pathlib import Path
 from typing import Any
@@ -15,7 +15,7 @@ from . import adapters
 from .exceptions import ConfigurationError
 
 _SVG_NAMESPACE = "http://www.w3.org/2000/svg"
-# Geometry is in TeX points, dvisvgm's user unit; CSS has 96 px per 72 pt.
+# PDF and CSS points are both 1/72 inch.
 _PX_PER_PT = 96 / 72
 
 
@@ -23,7 +23,7 @@ _PX_PER_PT = 96 / 72
 class VectexFragment:
     """One normalized SVG group and its editable render information.
 
-    Geometry is in TeX points, the unit of the group's user space: *width* and
+    Geometry is in PDF points (TeX ``bp``): *width* and
     *height* of the cropped box, *view_box*, which is always ``(0, 0, width,
     height)``, and *baseline*, the distance down from the top edge, or
     ``None`` when it was not measured. *scale* is the effective scale, after
@@ -66,6 +66,18 @@ class VectexFragment:
         """Serialize the canonical `<g>` deterministically."""
         return self._serialized.decode("utf-8")
 
+    def with_id_prefix(self, id_prefix: str) -> VectexFragment:
+        """Return a copy with distinct SVG IDs for another placement.
+
+        The prefix follows the same rules as in `render`. Only IDs and their
+        references change. This operates on the fragment without running TeX.
+        """
+        from .normalizer import _reprefix_group
+
+        group = self.to_lxml()
+        _reprefix_group(group, id_prefix)
+        return replace(self, _serialized=etree.tostring(group, encoding="utf-8"))
+
     def to_svg_document(self) -> str:
         """Return a standalone SVG document embedding the canonical group.
 
@@ -77,7 +89,7 @@ class VectexFragment:
         view_box = " ".join(
             _number(value) for value in (min_x, min_y, self.width, self.height)
         )
-        # Geometry is in TeX points (dvisvgm's user unit). A unitless length
+        # Geometry is in PDF points (dvisvgm's user unit). A unitless length
         # would read as CSS px, drawing every label at 3/4 of its size.
         width = f"{_number(self.width)}pt"
         height = f"{_number(self.height)}pt"
@@ -116,7 +128,7 @@ class VectexFragment:
     ) -> Any:
         """Return an insertable svg.py-compatible wrapper.
 
-        With ``unit="px"`` (the default) the label is scaled from TeX points
+        With ``unit="px"`` (the default) the label is scaled from PDF points
         to CSS px, the user unit of an svg.py document, so it keeps its size
         there; it is then ``width_px`` by ``height_px``.  ``unit="pt"`` gives
         the canonical group unscaled.

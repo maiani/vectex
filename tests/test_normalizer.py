@@ -72,6 +72,31 @@ def test_nested_definitions_and_all_reference_forms_are_rewritten(
     assert not re.search(r"(?<!fixture-)#(?:glyph|clip|gradient)", fragment_xml(root))
 
 
+def test_with_id_prefix_matches_a_fresh_render_without_changing_the_original(
+    complex_svg: bytes,
+) -> None:
+    options = dict(source=r"\verb|url(#panel-a-1)|", scale=2, baseline=3, color="red")
+    original = normalize(complex_svg, id_prefix="panel-a", **options)
+    original_bytes = original.to_svg()
+    copy = original.with_id_prefix("panel-a.copy")
+
+    # Covers both href forms, clip paths and inline paint, as well as geometry,
+    # source metadata and literal url(...) in the outer TexText attributes.
+    assert copy == normalize(complex_svg, id_prefix="panel-a.copy", **options)
+    assert copy.with_id_prefix("panel-a") == original
+    assert original.to_svg() == original_bytes
+    document = etree.Element(f"{{{SVG_NS}}}svg")
+    document.extend([original.to_lxml(), copy.to_lxml()])
+    ids = document.xpath(".//@id")
+    assert len(set(ids)) == len(ids)
+
+
+@pytest.mark.parametrize("prefix", [None, "", "two words", 123])
+def test_with_id_prefix_requires_an_explicit_valid_prefix(simple_svg, prefix) -> None:
+    with pytest.raises(ConfigurationError, match="id_prefix"):
+        normalize(simple_svg).with_id_prefix(prefix)
+
+
 def test_pruning_retains_a_referenced_nested_definition() -> None:
     raw = (
         f'<svg xmlns="{SVG_NS}" viewBox="0 0 1 1">'

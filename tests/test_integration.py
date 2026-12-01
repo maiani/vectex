@@ -29,6 +29,14 @@ def test_real_tex_engines_and_dvisvgm(engine: str) -> None:
     assert fragment.to_svg().startswith("<g")
 
 
+def test_fragment_width_of_one_inch_is_72_pdf_points() -> None:
+    if shutil.which("pdflatex") is None or shutil.which("dvisvgm") is None:
+        pytest.skip("pdflatex and dvisvgm are required")
+    rule = vectex.render(r"\rule{1in}{1mm}")
+    assert rule.width == pytest.approx(72, abs=0.001)
+    assert rule.width_px == pytest.approx(96, abs=0.002)
+
+
 def test_real_document_body_mixes_prose_and_mathematics() -> None:
     if shutil.which("pdflatex") is None or shutil.which("dvisvgm") is None:
         pytest.skip("pdflatex and dvisvgm are required")

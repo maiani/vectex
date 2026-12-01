@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Planned version: 1.0.0 (stable).
+
 ### Added
+
+- `fragment.with_id_prefix("panel-b-energy")` gives a rendered label its own
+  IDs for another placement in the same SVG. It updates references to glyphs,
+  clips, and paint definitions without another TeX run.
 
 - `check_environment()` and `vectex --check` report the TeX engine and dvisvgm
   a render would use, with their paths and versions and what dvisvgm reads PDF

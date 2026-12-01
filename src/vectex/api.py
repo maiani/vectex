@@ -121,7 +121,7 @@ def render(
     *source* may also be a :class:`RenderItem`, whose options override the
     keywords here.
 
-    The fragment's geometry is in TeX points. *scale* multiplies it, and
+    The fragment's geometry is in PDF points (TeX ``bp``). *scale* multiplies it, and
     *size_pt* is the alternative that scales to a nominal size: ``size_pt``
     over the class size, 10 pt by default; TeX still typesets at the class
     size. *color* is a CSS colour for everything TeX draws in its default
