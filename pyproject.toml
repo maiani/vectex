@@ -42,7 +42,7 @@ svg-py = ["svg.py>=1.5"]
 drawsvg = ["drawsvg>=2.0"]
 all = ["svg.py>=1.5", "drawsvg>=2.0"]
 # Example-only: `--png` rasterizes, which the package itself never does.
-examples = ["cairosvg>=2.7"]
+examples = ["cairosvg>=2.8"]
 
 [dependency-groups]
 dev = [
@@ -50,8 +50,8 @@ dev = [
   "ty>=0.0.84",
   "pytest>=8.0",
   "pytest-cov>=5.0",
-  "ruff>=0.12",
-  "zensical>=0.0.57,<0.1",
+  "ruff>=0.13",
+  "zensical>=0.0.57",
   "types-lxml>=2025.3.30",
 ]
 

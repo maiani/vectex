@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -1044,7 +1044,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "cairosvg", marker = "extra == 'examples'", specifier = ">=2.7" },
+    { name = "cairosvg", marker = "extra == 'examples'", specifier = ">=2.8" },
     { name = "drawsvg", marker = "extra == 'all'", specifier = ">=2.0" },
     { name = "drawsvg", marker = "extra == 'drawsvg'", specifier = ">=2.0" },
     { name = "lxml", specifier = ">=5.0" },
@@ -1059,10 +1059,10 @@ dev = [
     { name = "build", specifier = ">=1.2" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "pytest-cov", specifier = ">=5.0" },
-    { name = "ruff", specifier = ">=0.12" },
+    { name = "ruff", specifier = ">=0.13" },
     { name = "ty", specifier = ">=0.0.84" },
     { name = "types-lxml", specifier = ">=2025.3.30" },
-    { name = "zensical", specifier = ">=0.0.57,<0.1" },
+    { name = "zensical", specifier = ">=0.0.57" },
 ]
 
 [[package]]

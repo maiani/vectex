@@ -25,6 +25,11 @@ Planned version: 1.0.0 (stable).
 - Python 3.15 is supported. Linux CI tests the supported range at its ends,
   now 3.12 and 3.15; macOS and Windows stay on 3.14.
 
+### Changed
+
+- The `examples` extra asks for CairoSVG 2.8, which no longer cuts `--png`
+  output a pixel short of the requested size.
+
 ## [0.5.0] - 2026-11-09
 
 ### Added
