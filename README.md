@@ -14,7 +14,7 @@ the fragment directly in an SVG drawing or pass it to FigWorks, svg.py, or
 drawsvg. The TeX source travels with the artwork, so a coauthor can edit the
 equation later in Inkscape with TexText.
 
-[Quick start](#quick-start) · [Typesetting](#typesetting) · [Placement](#place-a-label) · [Batch rendering and disk cache](#batch-rendering-and-disk-cache) · [Examples](#examples) · [Documentation](https://github.com/maiani/vectex/blob/v0.5.0/docs/index.md) · [The suite](#the-suite) · [Report an issue](https://github.com/maiani/vectex/issues)
+[Quick start](#quick-start) · [Typesetting](#typesetting) · [Placement](#place-a-label) · [Batch rendering and disk cache](#batch-rendering-and-disk-cache) · [Examples](#examples) · [Documentation](https://vectex.readthedocs.io/) · [The suite](#the-suite) · [Report an issue](https://github.com/maiani/vectex/issues)
 
 <p align="center">
   <a href="https://github.com/maiani/vectex/blob/v0.5.0/docs/readme_figure.py"><img src="https://raw.githubusercontent.com/maiani/vectex/v0.5.0/docs/images/readme.svg" alt="The time-dependent Schrödinger equation, with its kinetic and potential energy terms, typeset by TeX" width="640"></a>
