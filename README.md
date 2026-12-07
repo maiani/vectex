@@ -18,8 +18,7 @@ equation later in Inkscape with TexText.
 [Quick start](#quick-start) · [Typesetting](#typesetting) ·
 [Placement](#place-a-label) ·
 [Batch rendering and disk cache](#batch-rendering-and-disk-cache) ·
-[Examples](#examples) ·
-[Documentation](https://github.com/maiani/vectex/blob/v0.5.0/docs/index.md) ·
+[Examples](#examples) · [Documentation](https://vectex.readthedocs.io/) ·
 [The suite](#the-suite) ·
 [Report an issue](https://github.com/maiani/vectex/issues)
 
