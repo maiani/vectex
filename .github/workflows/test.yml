@@ -156,6 +156,9 @@ jobs:
       - name: Lint
         run: uv run ruff check .
 
+      - name: Lint Markdown
+        run: uv run rumdl check .
+
       - name: Type check
         run: uv run ty check
 

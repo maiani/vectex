@@ -5,7 +5,8 @@
 [![Python](https://img.shields.io/badge/python-%3E%3D3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-3DA639)](https://github.com/maiani/vectex/blob/v0.5.0/LICENSE)
 
-**VecTeX is a Python library for including LaTeX in figures you generate from code.**
+**VecTeX is a Python library for including LaTeX in figures you generate from
+code.**
 
 Call `vectex.render()` in your figure script with an equation, an axis label,
 or a TikZ picture. It returns a self-contained SVG fragment with dimensions
@@ -14,7 +15,13 @@ the fragment directly in an SVG drawing or pass it to FigWorks, svg.py, or
 drawsvg. The TeX source travels with the artwork, so a coauthor can edit the
 equation later in Inkscape with TexText.
 
-[Quick start](#quick-start) · [Typesetting](#typesetting) · [Placement](#place-a-label) · [Batch rendering and disk cache](#batch-rendering-and-disk-cache) · [Examples](#examples) · [Documentation](https://github.com/maiani/vectex/blob/v0.5.0/docs/index.md) · [The suite](#the-suite) · [Report an issue](https://github.com/maiani/vectex/issues)
+[Quick start](#quick-start) · [Typesetting](#typesetting) ·
+[Placement](#place-a-label) ·
+[Batch rendering and disk cache](#batch-rendering-and-disk-cache) ·
+[Examples](#examples) ·
+[Documentation](https://github.com/maiani/vectex/blob/v0.5.0/docs/index.md) ·
+[The suite](#the-suite) ·
+[Report an issue](https://github.com/maiani/vectex/issues)
 
 <p align="center">
   <a href="https://github.com/maiani/vectex/blob/v0.5.0/docs/readme_figure.py"><img src="https://raw.githubusercontent.com/maiani/vectex/v0.5.0/docs/images/readme.svg" alt="The time-dependent Schrödinger equation, with its kinetic and potential energy terms, typeset by TeX" width="640"></a>
@@ -22,7 +29,8 @@ equation later in Inkscape with TexText.
 
 The Schrödinger equation above is one display-math group. Its fraction bars,
 symbols, and delimiters are vectors, and the original equation is embedded
-beside them. [Python source](https://github.com/maiani/vectex/blob/v0.5.0/docs/readme_figure.py)
+beside them.
+[Python source](https://github.com/maiani/vectex/blob/v0.5.0/docs/readme_figure.py)
 
 ## Install
 
@@ -38,9 +46,10 @@ pixi add --pypi vectex
 ```
 
 Rendering needs a TeX engine (`pdflatex`, `xelatex`, or `lualatex`) and
-`dvisvgm` on your path. The default setup uses the `standalone` class and
-the `amsmath`, `preview`, and `varwidth` packages. With a current Ghostscript,
-dvisvgm also needs MuPDF’s `mutool` to read PDF. On Debian and Ubuntu, install the tools with apt.
+`dvisvgm` on your path. The default setup uses the `standalone` class and the
+`amsmath`, `preview`, and `varwidth` packages. With a current Ghostscript,
+dvisvgm also needs MuPDF’s `mutool` to read PDF. On Debian and Ubuntu, install
+the tools with apt.
 
 ```bash
 sudo apt install texlive-latex-extra dvisvgm mupdf-tools
@@ -114,8 +123,9 @@ a direct geometric scale, which also scales TikZ lengths and line widths.
 | A label positioned in an svg.py or drawsvg drawing | `fragment.to_svg_py(...)` or `fragment.to_drawsvg(...)` |
 | Width, height, and baseline in CSS pixels | `fragment.width_px`, `fragment.height_px`, and `fragment.baseline_px` |
 
-For example, two inline labels can share a baseline even when only one has
-a descender. Install the optional adapter with `python -m pip install 'vectex[drawsvg]'`.
+For example, two inline labels can share a baseline even when only one has a
+descender. Install the optional adapter with
+`python -m pip install 'vectex[drawsvg]'`.
 
 ```python
 import drawsvg
@@ -129,9 +139,9 @@ drawing.save_svg("labels.svg")
 ```
 
 The bare `width`, `height`, and `baseline` values use PDF points (72 per inch,
-TeX `bp`). A measured baseline runs down from the top edge of the cropped
-box. Display equations have `baseline=None` unless you supply one. The svg.py
-adapter installs with `vectex[svg-py]`, and `vectex[all]` installs both adapters.
+TeX `bp`). A measured baseline runs down from the top edge of the cropped box.
+Display equations have `baseline=None` unless you supply one. The svg.py adapter
+installs with `vectex[svg-py]`, and `vectex[all]` installs both adapters.
 [Fragment and placement guide](https://github.com/maiani/vectex/blob/v0.5.0/docs/fragments.md)
 
 Both adapters accept `x`, `y`, `anchor`, and `valign`. For example,
@@ -151,9 +161,9 @@ whose user units are PDF points.
   Supply `id_prefix` to name an object for later selection. For an uncached
   render where you want fresh random IDs, use `unique_ids=True`.
 - **Editable source.** The outer group carries TexText’s source, scale,
-  alignment, and preamble-file attributes. Set `textext_preamble_file` to
-  the shared file used for editing, or use the CLI’s `--preamble-file` to
-  read it and record its path. `textext_compatible=False` omits those attributes.
+  alignment, and preamble-file attributes. Set `textext_preamble_file` to the
+  shared file used for editing, or use the CLI’s `--preamble-file` to read it
+  and record its path. `textext_compatible=False` omits those attributes.
 - **Render metadata.** `frequency.metadata` exposes the versioned record
   embedded in the SVG, including the source, engine, converter, preamble
   options, dimensions, and baseline. Both the dictionary and the element
@@ -257,11 +267,12 @@ python examples/bloch_sphere.py --theta 50 --phi 40
 python examples/figure_labels.py --cache-dir .cache/vectex
 ```
 
-**TikZ shading.** dvisvgm can drop PDF shadings such as `ball color`. The
-Bloch sphere uses a flat fill. Patterns, opacity, and ordinary `pgfplots`
-paths also work. VecTeX emits `EmptyRenderWarning` for a wholly empty drawing,
-including on cache hits. Use `warnings.simplefilter("error", vectex.EmptyRenderWarning)`
-to fail a figure build on that warning. Partial shading loss still needs visual inspection.
+**TikZ shading.** dvisvgm can drop PDF shadings such as `ball color`. The Bloch
+sphere uses a flat fill. Patterns, opacity, and ordinary `pgfplots` paths also
+work. VecTeX emits `EmptyRenderWarning` for a wholly empty drawing, including on
+cache hits. Use `warnings.simplefilter("error", vectex.EmptyRenderWarning)` to
+fail a figure build on that warning. Partial shading loss still needs visual
+inspection.
 [TikZ pictures](https://github.com/maiani/vectex/blob/v0.5.0/docs/rendering.md#tikz-pictures)
 
 ## The suite
@@ -288,21 +299,26 @@ output is byte-identical across runs.
 [Changelog](https://github.com/maiani/vectex/blob/v0.5.0/CHANGELOG.md)
 
 CI runs unit tests on Linux (Python 3.12 and 3.15), macOS, and Windows (3.14).
-Linux also runs examples and integration tests against all three TeX engines
-and dvisvgm. When rendering untrusted TeX, run the toolchain in an OS or
-container sandbox. The built-in engines disable shell escape, but TeX can
-still read files. [Trust boundary](https://github.com/maiani/vectex/blob/v0.5.0/docs/rendering.md#trust-boundary)
+Linux also runs examples and integration tests against all three TeX engines and
+dvisvgm. When rendering untrusted TeX, run the toolchain in an OS or container
+sandbox. The built-in engines disable shell escape, but TeX can still read
+files.
+[Trust boundary](https://github.com/maiani/vectex/blob/v0.5.0/docs/rendering.md#trust-boundary)
 
 ```bash
 uv sync --all-extras
 uv run ruff format --check .
 uv run ruff check .
+uv run rumdl check .
 uv run ty check
 uv run pytest
 VECTEX_RUN_INTEGRATION=1 uv run pytest -m integration
 ```
 
-[Rendering and errors](https://github.com/maiani/vectex/blob/v0.5.0/docs/rendering.md) ·
-[Fragment metadata](https://github.com/maiani/vectex/blob/v0.5.0/docs/fragments.md#metadata) ·
-[Development and packaging](https://github.com/maiani/vectex/blob/v0.5.0/docs/development.md) ·
+[Rendering and errors](https://github.com/maiani/vectex/blob/v0.5.0/docs/rendering.md)
+·
+[Fragment metadata](https://github.com/maiani/vectex/blob/v0.5.0/docs/fragments.md#metadata)
+·
+[Development and packaging](https://github.com/maiani/vectex/blob/v0.5.0/docs/development.md)
+·
 [MIT license](https://github.com/maiani/vectex/blob/v0.5.0/LICENSE)

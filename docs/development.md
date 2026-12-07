@@ -11,10 +11,13 @@ Run the standard checks before submitting a change:
 ```console
 uv run ruff format --check .
 uv run ruff check .
+uv run rumdl check .
 uv run ty check
 uv run pytest
 uv run python -m build
 ```
+
+Use `uv run rumdl fmt .` to format Markdown and wrap prose at 80 columns.
 
 Unit tests use checked-in SVG fixtures and mocked subprocesses, so they do not
 require TeX or dvisvgm. To request the optional real-tool integration

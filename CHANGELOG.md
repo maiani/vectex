@@ -2,8 +2,9 @@
 
 All notable changes to this project are documented in this file.
 
-The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format is based on
+[Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and this project
+adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
@@ -119,9 +120,9 @@ Planned version: 1.0.0 (stable).
 ### Fixed
 
 - `render_many` could return a different fragment for the same input from one
-  process to the next.  dvisvgm writes the glyph definitions of a multi-page
+  process to the next. dvisvgm writes the glyph definitions of a multi-page
   conversion in an order that varies between runs, and ids are numbered in
-  document order, so the ids changed with it.  Definitions now follow the
+  document order, so the ids changed with it. Definitions now follow the
   order the label first uses them, whatever order the converter wrote.
 
 ## [0.4.0] - 2026-10-08
@@ -131,8 +132,8 @@ Planned version: 1.0.0 (stable).
 - `x`, `y`, `anchor`, and `valign` on `to_svg_py()` and `to_drawsvg()`: the
   wrapper places the label with one point of its box at `(x, y)` -- `anchor`
   across (`start`, `middle`, `end`), `valign` down (`top`, `middle`,
-  `bottom`, `baseline`).  The defaults keep the top-left corner at the origin,
-  and the markup unchanged.  Aligning on a baseline the fragment has not
+  `bottom`, `baseline`). The defaults keep the top-left corner at the origin,
+  and the markup unchanged. Aligning on a baseline the fragment has not
   measured raises `ConfigurationError`.
 
 ## [0.3.0] - 2026-10-07
@@ -144,7 +145,7 @@ follows 0.1.0 and also brings everything listed under them.
 
 - `color=` on `render`, `render_many`, and `RenderItem`, and `--color` on the
   command line: one CSS colour for the whole label, glyphs and rules alike,
-  set on the outer group.  Parts coloured in the TeX source keep theirs, and a
+  set on the outer group. Parts coloured in the TeX source keep theirs, and a
   batch in several colours is still one compilation.
 - `width_px`, `height_px`, and `baseline_px`: the fragment's geometry in CSS
   px, the user unit of svg.py and drawsvg documents.
@@ -169,10 +170,10 @@ follows 0.1.0 and also brings everything listed under them.
 
 - `render_many` with pdflatex placed every label without depth after the first
   -- `$x$`, `$2\Delta$` -- shifted left by the previous label's width, partly
-  outside its own crop.  pdfTeX positions the first glyph of a page whose
+  outside its own crop. pdfTeX positions the first glyph of a page whose
   baseline lies on the bottom edge from where the previous page's text ended;
   the crop now reaches a thousandth of a point below such a baseline, and the
-  baseline stays exact.  Fragments from a batch are again identical to
+  baseline stays exact. Fragments from a batch are again identical to
   individual renders.
 - `to_svg_py()` wrappers compare by their markup. Each call used to define a
   new wrapper class, so two wrappers of the same fragment were never equal,

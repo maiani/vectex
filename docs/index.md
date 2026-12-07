@@ -48,8 +48,8 @@ Rendering also needs:
   older than 10.01, so with a current Ghostscript install `mutool` too.
 
 TeX Live and MiKTeX ship all of the TeX pieces. On Debian and Ubuntu,
-`texlive-latex-extra` brings `standalone` and `varwidth` and, through its dependency
-`preview-latex-style`, `preview`:
+`texlive-latex-extra` brings `standalone` and `varwidth` and, through its
+dependency `preview-latex-style`, `preview`:
 
 ```console
 sudo apt install texlive-latex-extra dvisvgm mupdf-tools
@@ -57,7 +57,8 @@ sudo apt install texlive-xetex texlive-luatex   # only for xelatex and lualatex
 ```
 
 Then `vectex --check` reports the engine and dvisvgm VecTeX finds and
-test-renders a formula; see [Checking the environment](rendering.md#checking-the-environment).
+test-renders a formula; see
+[Checking the environment](rendering.md#checking-the-environment).
 
 ## Quick start
 
@@ -105,4 +106,5 @@ unsupported, so a failure there is a bug worth reporting.
 
 ## License
 
-VecTeX is distributed under the [MIT License](https://opensource.org/license/mit).
+VecTeX is distributed under the
+[MIT License](https://opensource.org/license/mit).

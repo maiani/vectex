@@ -220,11 +220,11 @@ working fails the suite rather than rotting in the repository.
 
 ### Shadings are not converted
 
-`dvisvgm` does not translate PDF shadings in its native PDF mode, so
-`\shade`, `ball color`, and gradient fills can produce a correctly sized fragment
-containing no painted geometry. Use flat fills, or
-build the gradient in the destination document. Ordinary `\fill` colours,
-patterns, opacity, and `pgfplots` axes convert normally.
+`dvisvgm` does not translate PDF shadings in its native PDF mode, so `\shade`,
+`ball color`, and gradient fills can produce a correctly sized fragment
+containing no painted geometry. Use flat fills, or build the gradient in the
+destination document. Ordinary `\fill` colours, patterns, opacity, and
+`pgfplots` axes convert normally.
 
 VecTeX emits `EmptyRenderWarning` when the normalized SVG contains no graphical
 elements outside definitions, including on cache hits. The fragment is still
@@ -497,10 +497,10 @@ catches them all:
 | `UnsupportedBackendError` | `ImportError` | `to_svg_py()` or `to_drawsvg()` is called without its extra installed |
 
 `MissingExecutableError` is neither a `CompilationError` nor a
-`ConversionError`, so catching those misses it; its `tool` and `executable`
-name what was looked for. `CompilationError` and `ConversionError` carry
-`argv`, `returncode` (`None` after a timeout or a missing output file),
-`stdout`, `stderr`, `timed_out`, and `stage`, which is `"compilation"` or `"conversion"`.
+`ConversionError`, so catching those misses it; its `tool` and `executable` name
+what was looked for. `CompilationError` and `ConversionError` carry `argv`,
+`returncode` (`None` after a timeout or a missing output file), `stdout`,
+`stderr`, `timed_out`, and `stage`, which is `"compilation"` or `"conversion"`.
 
 Two warnings report what went wrong without failing the render, and the
 fragments are still returned: `EmptyRenderWarning` when nothing visible was

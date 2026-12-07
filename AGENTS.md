@@ -28,8 +28,8 @@ documents, implement an SVG editor, or provide a GUI.
 - Supported Python: 3.12 and newer.
 - Install a complete development environment with `uv sync --all-extras`.
 - Run `uv run ruff format --check .`, `uv run ruff check .`,
-  `uv run ty check`, and `uv run pytest` before reporting a change
-  complete.
+  `uv run rumdl check .`, `uv run ty check`, and `uv run pytest` before
+  reporting a change complete.
 - Typing serves the code, not the other way round. Type public signatures and
   what types naturally, and keep `ty check` passing; where precise types would
   contort the code -- a decorator that changes what a parameter accepts, say --
