@@ -39,6 +39,7 @@ class CompileRequest:
     preamble: str = ""
     extra_args: tuple[str, ...] = ()
     executable: str | None = None
+    record_inputs: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +104,7 @@ class TeXCompiler:
             "-halt-on-error",
             "-file-line-error",
             "-no-shell-escape",
+            *(("-recorder",) if request.record_inputs else ()),
             f"-output-directory={request.workdir}",
             *request.extra_args,
             # Relative to the working directory, so that TeX's error lines are

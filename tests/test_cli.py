@@ -7,6 +7,7 @@ import pytest
 from typer.testing import CliRunner
 
 import vectex
+from vectex import _cache_policy
 from vectex.cli import app
 from vectex.exceptions import (
     CacheWarning,
@@ -138,6 +139,7 @@ def test_cli_forwards_rendering_options(monkeypatch, simple_svg: bytes) -> None:
     def fake_render(source: str, **kwargs: object):
         received["source"] = source
         received.update(kwargs)
+        received["cache"] = _cache_policy.settings()
         return fragment
 
     monkeypatch.setattr("vectex.cli.render", fake_render)
@@ -179,8 +181,7 @@ def test_cli_forwards_rendering_options(monkeypatch, simple_svg: bytes) -> None:
         "timeout": 10.0,
         "id_prefix": "einstein",
         "color": None,
-        "cache_dir": Path(".vectex-cache"),
-        "refresh": True,
+        "cache": ("refresh", Path(".vectex-cache")),
         "textext_preamble_file": "",
         "executable_overrides": {
             "xelatex": "/opt/texlive/bin/xelatex",
@@ -308,12 +309,18 @@ def test_cli_no_cache_turns_the_cache_off(monkeypatch, simple_svg: bytes) -> Non
         simple_svg, source="$x$", engine="pdflatex", converter="dvisvgm"
     )
     seen = {}
+    monkeypatch.setenv("SVG_CACHE_DIR", "somewhere")
     monkeypatch.setattr(
-        "vectex.cli.render", lambda source, **kwargs: seen.update(kwargs) or fragment
+        "vectex.cli.render",
+        lambda source, **kwargs: (
+            seen.update(mode=_cache_policy.settings()[0]) or fragment
+        ),
     )
 
+    assert runner.invoke(app, ["$x$"]).exit_code == 0
+    assert seen["mode"] == "use"
     assert runner.invoke(app, ["$x$", "--no-cache"]).exit_code == 0
-    assert seen["cache_dir"] is False
+    assert seen["mode"] == "off"
     both = runner.invoke(app, ["$x$", "--no-cache", "--cache-dir", "c"])
     assert both.exit_code == 2
     assert "alternatives" in both.output

@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from ._cache_policy import render_cache
 from .api import render
 from .converter import dvisvgm_libraries
 from .exceptions import ConfigurationError, ConversionError, VectexError
@@ -119,7 +120,7 @@ def check_environment(
     readers = {name: libraries[name] for name in _PDF_READERS if name in libraries}
     error = None
     try:
-        with warnings.catch_warnings():
+        with warnings.catch_warnings(), render_cache("off"):
             warnings.simplefilter("ignore")
             render(
                 source,
@@ -128,7 +129,6 @@ def check_environment(
                 extra_packages=tuple(extra_packages),
                 executable_overrides=overrides or None,
                 timeout=timeout,
-                cache_dir=False,
             )
     except ConfigurationError:
         raise

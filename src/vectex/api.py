@@ -5,16 +5,19 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 import tempfile
+import time
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from os import PathLike
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, cast
 
-from . import cache
+from lxml import etree
+
+from . import _cache_policy, cache
 from .compiler import (
     Compiler,
     CompileRequest,
@@ -23,7 +26,7 @@ from .compiler import (
     normalize_args,
     tex_base_size,
 )
-from .converter import Converter, ConvertRequest, converter_from_name
+from .converter import Converter, ConvertRequest, DvisvgmConverter, converter_from_name
 from .exceptions import CacheWarning, ConfigurationError, _warn
 from .fragment import VectexFragment
 from .normalizer import Normalizer, _warn_if_empty
@@ -39,8 +42,8 @@ class RenderItem:
 
     Every option that determines what is produced can be set here. Options left
     as ``None`` take the value passed to :func:`render` or :func:`render_many`.
-    ``cache_dir``, ``refresh`` and ``unique_ids`` describe how a call is
-    executed rather than what it produces, and stay on the call itself.
+    ``unique_ids`` describes how a call is executed rather than what it
+    produces, and stays on the call itself.
 
     :func:`render_many` groups items that share a compilation -- the same
     engine, converter, preamble, extra packages, timeout, process arguments and
@@ -108,8 +111,6 @@ def render(
     id_prefix: str | None = None,
     unique_ids: bool = False,
     baseline: float | None = None,
-    cache_dir: str | PathLike[str] | Literal[False] | None = None,
-    refresh: bool = False,
     textext_compatible: bool = True,
     textext_preamble_file: str = "",
     textext_alignment: str = "middle center",
@@ -138,11 +139,11 @@ def render(
     *converter_args*, and *executable_overrides* (component name to
     executable) adjust how the tools run.
 
-    *cache_dir*, or the ``VECTEX_CACHE_DIR`` environment variable, enables the
-    disk cache; ``cache_dir=False`` turns it off for this call even when the
-    variable is set. *refresh* replaces this call's records. A cache that
-    cannot be written costs only its records: the render goes on and warns
-    with :class:`CacheWarning`. The ``textext_*`` options fill the TexText
+    Fragments are cached on disk, by default in the platform cache folder;
+    :func:`render_cache` and the ``SVG_CACHE_DIR`` environment variable move
+    the cache, refresh it, or turn it off. A cache that cannot be written
+    costs only its records: the render goes on and warns with
+    :class:`CacheWarning`. The ``textext_*`` options fill the TexText
     attributes of the outer group.
 
     Raises :class:`ConfigurationError` for an invalid option,
@@ -165,8 +166,6 @@ def render(
         id_prefix=id_prefix,
         unique_ids=unique_ids,
         baseline=baseline,
-        cache_dir=cache_dir,
-        refresh=refresh,
         textext_compatible=textext_compatible,
         textext_preamble_file=textext_preamble_file,
         textext_alignment=textext_alignment,
@@ -190,8 +189,6 @@ def render_many(
     id_prefix: str | None = None,
     unique_ids: bool = False,
     baseline: float | None = None,
-    cache_dir: str | PathLike[str] | Literal[False] | None = None,
-    refresh: bool = False,
     textext_compatible: bool = True,
     textext_preamble_file: str = "",
     textext_alignment: str = "middle center",
@@ -208,8 +205,6 @@ def render_many(
     """
     if not isinstance(unique_ids, bool):
         raise ConfigurationError("unique_ids must be a boolean")
-    if not isinstance(refresh, bool):
-        raise ConfigurationError("refresh must be a boolean")
     defaults = RenderItem(
         source="",
         engine=engine,
@@ -238,85 +233,67 @@ def render_many(
     if unique_ids and any(item.id_prefix is not None for item in items):
         raise ConfigurationError("id_prefix and unique_ids are alternatives")
 
-    root = cache.cache_root(cache_dir)
-    if root is not None:
-        if any(not item.cacheable for item in items):
-            raise ConfigurationError(
-                "disk caching requires named built-in components or custom "
-                "components with an identity() method returning a non-empty string"
-            )
-        if unique_ids:
-            raise ConfigurationError("unique_ids cannot be combined with disk caching")
-    keys = tuple(_cache_key(item, cached=root is not None) for item in items)
-    # Tool identity belongs to cache invalidation, not to the SVG namespace.
-    output_keys = (
-        tuple(_cache_key(item, cached=False) for item in items)
-        if root is not None
-        else keys
-    )
-
+    root = cache.cache_root()
+    refresh = _cache_policy.settings()[0] == "refresh"
     results: list[VectexFragment | None] = [None] * len(items)
-    storing = root is not None
-    misses: list[int] = []
-    for index, key in enumerate(keys):
-        cached = cache.load(root, key) if root is not None and not refresh else None
-        if cached is None:
-            misses.append(index)
-        else:
-            _warn_if_empty(cached.to_lxml(), cached.source)
-            results[index] = cached
-
-    for indices in _compilation_groups(items, misses):
-        rendered = _render_uncached(
-            tuple(items[index] for index in indices),
-            tuple(
-                _prefix(items[index].id_prefix, unique_ids, output_keys[index])
-                for index in indices
-            ),
+    for indices in _compilation_groups(items, range(len(items))):
+        group = tuple(items[i] for i in indices)
+        key = None
+        if (
+            root is not None
+            and not unique_ids
+            and all(item.cacheable for item in group)
+        ):
+            try:
+                key = _group_key(group)
+            except OSError:
+                key = None  # An unreadable renderer or executable can still run.
+        fragments = (
+            cache.load(root, key, len(group)) if root and key and not refresh else None
         )
-        for index, fragment in zip(indices, rendered, strict=True):
-            results[index] = fragment
-            if storing and root is not None:
+        if fragments is None:
+            prefixes = tuple(
+                _prefix(item.id_prefix, unique_ids, _cache_key(item, cached=False))
+                for item in group
+            )
+            fragments, inputs = _render_uncached(
+                group, prefixes, record=key is not None
+            )
+            if root is not None and key is not None and inputs is not None:
                 try:
-                    cache.store(root, keys[index], fragment)
+                    cache.store(root, key, fragments, inputs)
                 except OSError as exc:
-                    # The fragment is good; only its record is lost. One
-                    # warning per call, since the next write would fail alike.
-                    storing = False
                     _warn(
                         f"VecTeX could not write its cache at {str(root)!r} "
-                        f"({exc.strerror or exc}); rendering continues "
-                        "without storing records.",
+                        f"({exc.strerror or exc}); rendering continues.",
                         CacheWarning,
                     )
+                    root = None
+        else:
+            for fragment in fragments:
+                _warn_if_empty(fragment.to_lxml(), fragment.source)
+        for i, fragment in zip(indices, fragments, strict=True):
+            results[i] = fragment
     if any(fragment is None for fragment in results):  # pragma: no cover
         raise AssertionError("internal render result was not populated")
     return cast(tuple[VectexFragment, ...], tuple(results))
 
 
-def clear_cache(cache_dir: str | PathLike[str] | Literal[False] | None = None) -> int:
-    """Remove VecTeX's records from a cache directory and return their count.
-
-    *cache_dir* defaults to ``VECTEX_CACHE_DIR``. Other files in the directory
-    are left alone, and with neither set, or no such directory, nothing is
-    removed and the count is 0.
-    """
-    return cache.clear(cache_dir)
-
-
 def _render_uncached(
-    items: tuple[_Resolved, ...], prefixes: tuple[str, ...]
-) -> tuple[VectexFragment, ...]:
+    items: tuple[_Resolved, ...], prefixes: tuple[str, ...], *, record: bool
+) -> tuple[tuple[VectexFragment, ...], dict[str, str] | None]:
     """Compile and normalize one group of items sharing a compilation."""
     shared = items[0]
     compiler_impl = shared.compiler
     converter_impl = shared.converter
     with tempfile.TemporaryDirectory(prefix="vectex-") as temporary:
         workdir = Path(temporary)
+        started_ns = time.time_ns()
         requests = tuple(
             CompileRequest(
                 source=item.source,
                 workdir=workdir,
+                record_inputs=record,
                 timeout=shared.timeout,
                 preamble=shared.preamble,
                 extra_args=shared.compiler_args,
@@ -382,7 +359,12 @@ def _render_uncached(
                     color=item.color,
                 )
             )
-        return tuple(fragments)
+        inputs = (
+            cache.recorded_inputs(workdir, started_ns)
+            if record and type(compiler_impl) is TeXCompiler
+            else {}
+        )
+        return tuple(fragments), inputs
 
 
 def _entries(value: Sequence[str | RenderItem]) -> tuple[RenderItem, ...]:
@@ -530,6 +512,42 @@ def _compilation_groups(
     for index in indices:
         groups.setdefault(items[index].compilation, []).append(index)
     return tuple(tuple(group) for group in groups.values())
+
+
+def _group_key(items: tuple[_Resolved, ...]) -> str | None:
+    """Key one TeX invocation: its pages share definitions and counters."""
+    compiler = items[0].compiler
+    search = None
+    if type(compiler) is TeXCompiler:
+        executable = items[0].overrides.get(compiler.name, compiler.name)
+        search = cache.search_state(executable, compiler.name)
+        if search is None:
+            return None  # What this TeX could find cannot be checked later.
+    return _fingerprint(
+        {
+            "items": [_cache_key(item, cached=True) for item in items],
+            "search": search,
+            "renderer": _cache_policy.renderer_identity(),
+            "libraries": (etree.LXML_VERSION, etree.LIBXML_VERSION),
+            "converter_environment": {
+                name: os.environ.get(name)
+                for name in (
+                    "DVISVGM_PDF_PROC",
+                    "LIBGS",
+                    "FONTCONFIG_PATH",
+                    "FONTCONFIG_FILE",
+                    "SOURCE_DATE_EPOCH",
+                    "FORCE_SOURCE_DATE",
+                    "TZ",
+                    "LANG",
+                    "LC_ALL",
+                )
+            },
+            "mutool": tool_identity("mutool")
+            if type(items[0].converter) is DvisvgmConverter
+            else None,
+        }
+    )
 
 
 def _cache_key(item: _Resolved, *, cached: bool) -> str:

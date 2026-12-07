@@ -12,8 +12,8 @@ single render never touches:
     `scale`.
   * `baseline` is what a caller aligns a label against when placing it next to
     an axis; a picture has none, an inline formula does.
-  * The persistent cache is keyed on the installed TeX and dvisvgm, so a
-    second run with the same cache directory returns without compiling.
+  * The disk cache keeps the batch: the script compiles it afresh, then
+    builds it again from the cache without running TeX.
 
 Usage:
     python examples/figure_labels.py [--size-pt PT] [--cache-dir DIR]
@@ -41,30 +41,22 @@ LABELS = {
 }
 
 
-def build(
-    size_pt: float = 9.0,
-    cache_dir: str | Path | None = None,
-    refresh: bool = False,
-) -> tuple[vectex.VectexFragment, ...]:
+def build(size_pt: float = 9.0) -> tuple[vectex.VectexFragment, ...]:
     """Render every label in one batch and return the fragments in order."""
-    return vectex.render_many(
-        list(LABELS.values()),
-        size_pt=size_pt,
-        cache_dir=cache_dir,
-        refresh=refresh,
-    )
+    return vectex.render_many(list(LABELS.values()), size_pt=size_pt)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Render a batch of figure labels.")
     ap.add_argument("--size-pt", type=float, default=9.0, help="font size in points")
     ap.add_argument("--output-dir", type=Path, default=OUT, help="where to write")
-    ap.add_argument("--cache-dir", type=Path, default=None, help="persistent cache")
+    ap.add_argument("--cache-dir", type=Path, default=None, help="cache location")
     args = ap.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     started = time.perf_counter()
-    fragments = build(args.size_pt, args.cache_dir, refresh=True)
+    with vectex.render_cache("refresh", cache_dir=args.cache_dir):
+        fragments = build(args.size_pt)  # compiled, and stored for the next run
     elapsed = time.perf_counter() - started
 
     for name, fragment in zip(LABELS, fragments, strict=True):
@@ -77,10 +69,10 @@ def main() -> None:
         )
     print(f"{len(fragments)} labels in one compilation, {elapsed:.2f}s")
 
-    if args.cache_dir is not None:
-        started = time.perf_counter()
-        build(args.size_pt, args.cache_dir)
-        print(f"second run from cache: {time.perf_counter() - started:.2f}s")
+    started = time.perf_counter()
+    with vectex.render_cache(cache_dir=args.cache_dir):
+        build(args.size_pt)
+    print(f"second run from cache: {time.perf_counter() - started:.2f}s")
 
 
 if __name__ == "__main__":

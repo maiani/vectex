@@ -131,11 +131,8 @@ The two groups are `energy-a-root` and `energy-b-root`. Each refers to its own
 glyphs and paint definitions. The method accepts the same explicit prefixes as
 `render()` and preserves the geometry, source, and TexText edit attributes.
 
-At render time, `unique_ids=True` draws a random prefix, so the
-output changes on every run and a build is no longer byte-identical; it cannot
-be combined with `id_prefix` or with a disk cache, including one enabled
-through `VECTEX_CACHE_DIR`, and either raises `ConfigurationError`; pass
-`cache_dir=False` with it to turn such a cache off for the call.
+At render time, `unique_ids=True` draws a random prefix and bypasses the disk
+cache for that call. Combining it with `id_prefix` raises `ConfigurationError`.
 
 ## Colour
 

@@ -200,21 +200,19 @@ gap, temperature = vectex.render_many(
     ],
     size_pt=8,
     id_prefix="axis",
-    cache_dir=".cache/vectex",
 )
 ```
 
 These come back in input order as `axis-0-root` and `axis-1-root`, each with
 its own crop and baseline. A different engine or preamble starts another
-compilation group. A subsequent process can reuse the finished fragments
-from disk. Cache hits preserve the SVG bytes and IDs.
+compilation group.
 
-Set `VECTEX_CACHE_DIR` to share a cache across scripts and the CLI.
-`cache_dir=False` or `--no-cache` bypasses it for one call. Tool paths and
-versions enter the cache key. After changing a font or LaTeX package, pass
-`refresh=True` (`--refresh`) or call `vectex.clear_cache(directory)`. Records
-are checksummed and written atomically. Corrupt records are rebuilt, and an
-unwritable cache returns the rendered labels with a `CacheWarning`.
+VecTeX keeps each TeX run on disk, by default in the platform cache folder
+(`~/.cache/vectex` on Linux), so a later process gets the same labels, bytes
+and IDs, without running TeX. A change to VecTeX, to the TeX installation, or
+to any file TeX read, such as your own macros, renders afresh. Set
+`SVG_CACHE_DIR` to another folder, or to `off`. In code, a block under
+`vectex.render_cache("refresh")` renders afresh and replaces its records.
 [Batch and cache options](https://github.com/maiani/vectex/blob/v0.5.0/docs/rendering.md#batches-and-persistent-cache)
 
 ## Command line
@@ -259,12 +257,12 @@ From the repository root, render either example to `examples/out/`.
   [Source](https://github.com/maiani/vectex/blob/v0.5.0/examples/bloch_sphere.py)
 - **Figure labels.** Render a matrix, a two-line axis title, and five other
   labels in one compilation. The script prints their widths and baselines
-  and measures a second run from the disk cache.
+  and times a second run from the disk cache.
   [Source](https://github.com/maiani/vectex/blob/v0.5.0/examples/figure_labels.py)
 
 ```bash
 python examples/bloch_sphere.py --theta 50 --phi 40
-python examples/figure_labels.py --cache-dir .cache/vectex
+python examples/figure_labels.py
 ```
 
 **TikZ shading.** dvisvgm can drop PDF shadings such as `ball color`. The Bloch

@@ -2,7 +2,9 @@
 
 from importlib.metadata import PackageNotFoundError, version
 
-from .api import RenderItem, clear_cache, render, render_many
+from vectex._cache_policy import render_cache
+
+from .api import RenderItem, render, render_many
 from .compiler import (
     CompilationResult,
     Compiler,
@@ -60,8 +62,8 @@ __all__ = [
     "VectexFragment",
     "__version__",
     "check_environment",
-    "clear_cache",
     "render",
+    "render_cache",
     "render_many",
 ]
 

@@ -11,6 +11,7 @@ from typing import Annotated
 import typer
 
 from . import __version__
+from ._cache_policy import Mode, render_cache
 from .api import render
 from .environment import check_environment
 from .exceptions import ConfigurationError, VectexError
@@ -174,21 +175,21 @@ def main(
         Path | None,
         typer.Option(
             "--cache-dir",
-            help="Reuse checksummed render records from this directory.",
+            help="Keep the render cache here instead of the default location.",
         ),
     ] = None,
     no_cache: Annotated[
         bool,
         typer.Option(
             "--no-cache",
-            help="Render without the disk cache, even if VECTEX_CACHE_DIR is set.",
+            help="Render without the disk cache, even if SVG_CACHE_DIR names one.",
         ),
     ] = False,
     refresh: Annotated[
         bool,
         typer.Option(
             "--refresh",
-            help="Recompile and replace this render's cache record.",
+            help="Render afresh and replace this render's cache record.",
         ),
     ] = False,
     executable: Annotated[
@@ -241,8 +242,12 @@ def main(
     source_text = _source_text(source, input_path)
     if no_cache and cache_dir is not None:
         raise typer.BadParameter("--cache-dir and --no-cache are alternatives")
+    mode: Mode = "off" if no_cache else "refresh" if refresh else "use"
     try:
-        with warnings.catch_warnings(record=True) as caught:
+        with (
+            warnings.catch_warnings(record=True) as caught,
+            render_cache(mode, cache_dir=cache_dir),
+        ):
             warnings.simplefilter("always")
             fragment = render(
                 source_text,
@@ -254,8 +259,6 @@ def main(
                 timeout=timeout,
                 id_prefix=id_prefix,
                 color=color,
-                cache_dir=False if no_cache else cache_dir,
-                refresh=refresh,
                 textext_preamble_file=textext_preamble_file,
                 executable_overrides=executable_overrides or None,
             )

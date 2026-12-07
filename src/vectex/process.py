@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import shutil
 import subprocess
 from collections.abc import Callable, Sequence
@@ -19,18 +20,26 @@ def find_executable(tool: str, executable: str) -> str:
     return resolved
 
 
-@cache
 def tool_identity(executable: str, *, timeout: float = 10.0) -> str:
-    """Identify an installed tool for cache keys: its real path and version.
+    """Identify the executable selected by PATH, including in-place replacements."""
+    path = Path(shutil.which(executable) or executable).resolve()
+    try:
+        stat = path.stat()
+    except OSError:
+        return str(path)
+    return _installed_tool(
+        path,
+        (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns),
+        timeout,
+    )
 
-    A cached fragment compiled by one TeX or dvisvgm installation must not be
-    served after that installation changes, so the identity of the executable
-    belongs in the cache key alongside the source. Probing is memoized per
-    process, and a tool that cannot report a version degrades to its path.
-    """
-    resolved = str(Path(shutil.which(executable) or executable).resolve())
-    report = tool_report(resolved, "--version", timeout=timeout)
-    return f"{resolved}|{report[0].strip()}" if report else resolved
+
+@cache
+def _installed_tool(path: Path, stamp: tuple[int, ...], timeout: float) -> str:
+    with path.open("rb") as binary:
+        digest = hashlib.file_digest(binary, "sha256").hexdigest()
+    flag = "-V1" if path.stem == "dvisvgm" else "--version"
+    return "|".join((str(path), digest, *tool_report(str(path), flag, timeout=timeout)))
 
 
 def tool_report(executable: str, *flags: str, timeout: float = 10.0) -> list[str]:

@@ -284,49 +284,66 @@ An item's options merge with the batch's by these rules:
   used verbatim.
 
 `render()` accepts a `RenderItem` too, so one record can describe a label
-whether it is rendered alone or as part of a batch. `cache_dir`, `refresh`, and
-`unique_ids` describe how a call is executed rather than what it produces, and
-stay on the call.
+whether it is rendered alone or as part of a batch. `unique_ids` describes how
+a call is executed rather than what it produces, and stays on the call.
 
-Enable the opt-in disk cache with `cache_dir=".cache"` or the
-`VECTEX_CACHE_DIR` environment variable. Once set, the variable applies to
-every call without its own `cache_dir`, and to the `vectex` command, so
-`unique_ids=True` and custom components without `identity()` raise
-`ConfigurationError` there too. `cache_dir=False`, or `--no-cache` on the
-command line, turns the cache off for one call even when the variable is set.
-A second process can reuse a valid entry
-without compiling or converting again; executable version probes still run
-once per process. Records are checksummed and atomically replaced; corrupt or
-partial records become cache misses.
+VecTeX keeps each TeX run on disk, so a later process returns the same
+fragments without running TeX. The cache is on by default, in the platform
+cache folder: `~/.cache/vectex` on Linux, `~/Library/Caches/vectex` on macOS,
+and `%LOCALAPPDATA%\vectex` on Windows. `SVG_CACHE_DIR` names another folder,
+whose `vectex/` subfolder then holds the records, and `SVG_CACHE_DIR=off`
+turns the cache off. VecView reads the same variable.
 
-A cache that cannot be written, being read-only, full, or not a directory,
-costs only its records. The render goes on and returns every fragment, and
-VecTeX warns once per call with `CacheWarning` at the line that called it.
-Promote it with `warnings.simplefilter("error", vectex.CacheWarning)` if a
-build must not run uncached.
+`vectex.render_cache()` sets the cache for a block of code:
 
-Cache keys cover the source, the render options, the executable overrides, and
-the identity of each component. A built-in component's identity is the
-resolved path of its executable and the first line of its `--version` output,
-so records compiled before a TeX or dvisvgm upgrade are not served afterwards.
-Nothing else about the installation is checked: an updated LaTeX package,
-class, or font, a new `mutool`, or a new Ghostscript leaves the keys unchanged,
-so after one pass `refresh=True` or clear the cache. The timeout is not part of
-the key.
+```python
+with vectex.render_cache("refresh"):
+    labels = vectex.render_many([r"$x$", r"$y$"])  # afresh, records replaced
+with vectex.render_cache("off"):
+    stamp = vectex.render(r"\today")  # neither read nor stored
+with vectex.render_cache(cache_dir=".cache"):
+    labels = vectex.render_many([r"$x$", r"$y$"])
+```
 
-Enabling the cache, taking a cache hit, or refreshing a record leaves the SVG
-IDs and serialization unchanged for the same rendering inputs and tool output.
-`refresh=True` recompiles and replaces the records of every item in the call
-without discarding the rest, and does nothing without a cache.
-`vectex.clear_cache(".cache")` removes all versioned VecTeX entries and returns
-how many it removed.
+With `SVG_CACHE_DIR=off`, a block caches only if it names its own `cache_dir`,
+so the variable reliably turns caching off for tests and benchmarks. `"use"`,
+the default mode, reuses records and stores misses. `"refresh"` renders afresh
+and replaces the records. `"off"` neither reads nor writes. A block without
+`cache_dir` keeps the enclosing directory, and leaving a block restores the
+enclosing settings. Beyond 256 MiB, the least recently used records are removed.
 
-The CLI exposes the same render-cache controls:
+Each record holds the ordered fragments of one TeX run, metrics included,
+because definitions and counters carry between its pages. It is reused only
+while everything that shaped it is unchanged:
+
+- the sources and render options;
+- VecTeX's own code, by a digest of its installed files, so a checkout of
+  unreleased work is keyed by what it contains;
+- the TeX engine, dvisvgm, and mutool, by a digest of each executable and
+  its version report, and the environment variables the converter reads;
+- every file the TeX run read, by digest: packages, fonts, the format, and
+  your own macro files;
+- what TeX could find besides: the `ls-R` databases of the installed trees,
+  and the listings of personal trees such as `~/texmf` and of directories
+  named by TeX variables such as `TEXINPUTS`. A new file that would shadow a
+  package, or an optional file a package looks for, renders afresh too;
+- with XeTeX and LuaTeX, the system fonts that `fc-list` reports, since those
+  engines do not record the fonts they load.
+
+Without `kpsewhich` to describe its trees, or `fc-list` for XeTeX and LuaTeX,
+the built-in compiler renders without the cache. So do random IDs
+(`unique_ids=True`) and custom components without an identity. Output that
+depends on the date or time, such as `\today`, is not keyed: render it with
+the cache off. A cold build, a cache hit, and a refresh give the same fragment
+IDs. An unwritable cache emits `CacheWarning` and returns the rendered
+fragments.
+
+The CLI has the same controls:
 
 ```console
 vectex '$E = mc^2$' --cache-dir .vectex-cache
-vectex '$E = mc^2$' --cache-dir .vectex-cache --refresh
-vectex '$E = mc^2$' --no-cache   # even with VECTEX_CACHE_DIR set
+vectex '$E = mc^2$' --refresh
+vectex '$E = mc^2$' --no-cache   # even with SVG_CACHE_DIR set
 ```
 
 ## Custom components
@@ -360,8 +377,8 @@ identity must uniquely identify the implementation, its version, and all
 output-affecting configuration not already passed as render options, including
 any external tool versions it relies on. It must be stable across instances and
 processes, and must change when that implementation or configuration changes.
-Missing identity methods or non-string/empty results raise `ConfigurationError`
-before compilation when caching is enabled.
+Components without an identity method render afresh. An invalid return value
+raises `ConfigurationError` when caching is enabled.
 
 This compiler wraps the built-in one to supply a house preamble wherever the
 caller passes none, and identifies itself by that preamble and the `pdflatex`
@@ -412,7 +429,6 @@ labels = vectex.render_many(
     [r"$\bm{k}$", r"$\bm{q}$"],
     engine=house,
     textext_compatible=False,
-    cache_dir=".cache",
 )
 ```
 

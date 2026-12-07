@@ -40,7 +40,7 @@ whose correctness is visible.
 
 ```console
 uv run python examples/bloch_sphere.py --theta 50 --phi 40
-uv run python examples/figure_labels.py --cache-dir .cache/vectex
+uv run python examples/figure_labels.py
 ```
 
 Each writes into `examples/out/`, which is ignored by git, and `--output-dir`

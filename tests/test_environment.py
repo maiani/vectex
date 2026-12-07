@@ -5,6 +5,7 @@ import json
 import pytest
 
 import vectex
+from vectex import _cache_policy
 from vectex.converter import dvisvgm_libraries
 from vectex.exceptions import (
     CompilationError,
@@ -32,7 +33,9 @@ def tools(monkeypatch) -> list[dict]:
     monkeypatch.setattr("vectex.environment.dvisvgm_libraries", lambda path: LIBRARIES)
     monkeypatch.setattr(
         "vectex.environment.render",
-        lambda source, **kwargs: calls.append({"source": source, **kwargs}),
+        lambda source, **kwargs: calls.append(
+            {"source": source, "cache": _cache_policy.settings()[0], **kwargs}
+        ),
     )
     return calls
 
@@ -67,8 +70,9 @@ def test_the_report_is_plain_data_for_provenance(tools: list[dict]) -> None:
 
 
 def test_the_test_render_uses_the_given_configuration_without_the_cache(
-    tools: list[dict],
+    tools: list[dict], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.delenv("SVG_CACHE_DIR")  # the cache would otherwise be on
     vectex.check_environment(
         r"$\bm{x}$",
         engine="pdflatex",
@@ -81,7 +85,7 @@ def test_the_test_render_uses_the_given_configuration_without_the_cache(
     assert call["source"] == r"$\bm{x}$"
     assert call["extra_packages"] == ("bm",)
     assert call["executable_overrides"] == {"pdflatex": "pdflatex"}
-    assert call["cache_dir"] is False
+    assert call["cache"] == "off"
     assert call["timeout"] == 5.0
 
 

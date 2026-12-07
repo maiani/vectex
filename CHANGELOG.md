@@ -12,6 +12,12 @@ Planned version: 1.0.0 (stable).
 
 ### Added
 
+- The disk cache is on by default, in the platform cache folder
+  (`~/.cache/vectex` on Linux). `SVG_CACHE_DIR` moves it or, set to `off`,
+  turns it off; VecView reads the same variable. `render_cache("use" |
+  "refresh" | "off", cache_dir=...)` sets it for a block of code, and the
+  CLI's `--cache-dir`, `--refresh`, and `--no-cache` for one command.
+
 - `fragment.with_id_prefix("panel-b-energy")` gives a rendered label its own
   IDs for another placement in the same SVG. It updates references to glyphs,
   clips, and paint definitions without another TeX run.
@@ -28,8 +34,26 @@ Planned version: 1.0.0 (stable).
 
 ### Changed
 
+- A cache record holds a whole TeX run, since its pages share definitions
+  and counters. It is reused only while every file the run read, and
+  what TeX could find in its search trees, are unchanged, so an edited macro
+  file, an updated package, or a new file that would shadow one renders
+  afresh. With XeTeX and LuaTeX, the system fonts count too. VecTeX is
+  identified by a digest of its installed files and each tool by a digest of
+  its executable, so unreleased code and a reinstalled tool are keyed by what
+  they are, not by a version number.
+- Records go in a `vectex/` folder of the cache directory, and the least
+  recently used are removed beyond 256 MiB.
+- `unique_ids=True` and custom components without `identity()` render
+  without the cache instead of raising `ConfigurationError`.
 - The `examples` extra asks for CairoSVG 2.8, which no longer cuts `--png`
   output a pixel short of the requested size.
+
+### Removed
+
+- `cache_dir=` and `refresh=` on `render()` and `render_many()`,
+  `clear_cache()`, and the `VECTEX_CACHE_DIR` variable. Use `render_cache()`
+  and `SVG_CACHE_DIR`; to clear the cache, delete its folder.
 
 ## [0.5.0] - 2026-11-09
 

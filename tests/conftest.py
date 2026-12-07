@@ -18,3 +18,9 @@ def complex_svg(fixture_dir: Path) -> bytes:
 @pytest.fixture
 def simple_svg(fixture_dir: Path) -> bytes:
     return (fixture_dir / "simple.svg").read_bytes()
+
+
+@pytest.fixture(autouse=True)
+def fresh_renders(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep tests out of the user's cache; cache tests open their own scope."""
+    monkeypatch.setenv("SVG_CACHE_DIR", "off")

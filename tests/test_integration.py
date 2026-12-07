@@ -193,15 +193,17 @@ def test_real_comments_preserve_geometry_and_editable_source(source, plain) -> N
     assert fragment.source == source
 
 
-def test_real_partial_cache_hits_preserve_batch_output(tmp_path) -> None:
+def test_real_cached_batches_preserve_output(tmp_path) -> None:
     if shutil.which("pdflatex") is None or shutil.which("dvisvgm") is None:
         pytest.skip("pdflatex and dvisvgm are required")
     sources = ["$x$", "$g$", r"$\frac{a}{b}$"]
     expected = [fragment.to_svg() for fragment in vectex.render_many(sources)]
-    vectex.render(sources[1], cache_dir=tmp_path)
-    for refresh in (False, False, True):
-        actual = vectex.render_many(sources, cache_dir=tmp_path, refresh=refresh)
-        assert [fragment.to_svg() for fragment in actual] == expected
+    with vectex.render_cache(cache_dir=tmp_path):
+        vectex.render(sources[1])
+        for mode in ("use", "use", "refresh"):
+            with vectex.render_cache(mode):
+                actual = vectex.render_many(sources)
+            assert [fragment.to_svg() for fragment in actual] == expected
 
 
 @pytest.mark.parametrize("engine", ["pdflatex", "xelatex", "lualatex"])
@@ -252,10 +254,11 @@ def test_real_shading_only_picture_warns_on_render_and_cache_hit(tmp_path) -> No
         r"\begin{tikzpicture}\shade[ball color=blue] (0,0) circle (1);\end{tikzpicture}"
     )
     for _ in range(2):
-        with pytest.warns(vectex.EmptyRenderWarning, match="shadings"):
-            fragment = vectex.render(
-                source, extra_packages=["tikz"], cache_dir=tmp_path
-            )
+        with (
+            pytest.warns(vectex.EmptyRenderWarning, match="shadings"),
+            vectex.render_cache(cache_dir=tmp_path),
+        ):
+            fragment = vectex.render(source, extra_packages=["tikz"])
         assert fragment.width > 0
         assert fragment.source == source
 
@@ -417,3 +420,81 @@ def test_real_environment_check_passes() -> None:
     report = vectex.check_environment()
     assert report.ok, str(report)
     assert report.engine.version and report.converter.version
+
+
+def test_recorded_macro_edit_and_batch_state(tmp_path):
+    if not shutil.which("pdflatex") or not shutil.which("dvisvgm"):
+        pytest.skip("pdflatex and dvisvgm are required")
+    macro = tmp_path / "notation.tex"
+    macro.write_text(r"\def\mylabel{I}")
+    with vectex.render_cache(cache_dir=tmp_path / "cache"):
+        source = rf"\input{{{macro.as_posix()}}}\mylabel"
+        first = vectex.render(source)
+        macro.write_text(r"\def\mylabel{WWWW}")
+        after = vectex.render(source)
+        assert after.width > first.width
+        with vectex.render_cache("off"):
+            assert after.to_svg() == vectex.render(source).to_svg()
+
+        define = r"\gdef\batchlabel{WWWW}A"
+        read = r"\ifdefined\batchlabel\batchlabel\else I\fi"
+        alone = vectex.render(read)
+        batch = vectex.render_many([define, read])
+        assert batch[1].width > alone.width
+        assert vectex.render(read).to_svg() == alone.to_svg()
+        assert vectex.render_many([define, read])[1].to_svg() == batch[1].to_svg()
+
+
+def _counted_compilations(monkeypatch) -> list[None]:
+    calls: list[None] = []
+    original = vectex.api._render_uncached
+
+    def counted(*args, **kwargs):
+        calls.append(None)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr("vectex.api._render_uncached", counted)
+    return calls
+
+
+def test_new_higher_priority_input_takes_effect(tmp_path, monkeypatch):
+    if not shutil.which("pdflatex") or not shutil.which("dvisvgm"):
+        pytest.skip("pdflatex and dvisvgm are required")
+    high = tmp_path / "high"
+    low = tmp_path / "low"
+    high.mkdir()
+    low.mkdir()
+    monkeypatch.setenv("TEXINPUTS", os.pathsep.join((str(high), str(low), "")))
+    (low / "notation.tex").write_text(r"\def\mylabel{I}")
+    compilations = _counted_compilations(monkeypatch)
+    with vectex.render_cache(cache_dir=tmp_path / "cache"):
+        source = r"\input{notation.tex}\mylabel"
+        before = vectex.render(source)
+        assert vectex.render(source).to_svg() == before.to_svg()
+        assert len(compilations) == 1  # a TEXINPUTS search path still caches
+        (high / "notation.tex").write_text(r"\def\mylabel{WWWW}")
+        after = vectex.render(source)
+        assert after.width > before.width
+        with vectex.render_cache("off"):
+            assert after.to_svg() == vectex.render(source).to_svg()
+
+
+def test_new_optional_file_in_the_personal_tree_takes_effect(tmp_path, monkeypatch):
+    if not shutil.which("pdflatex") or not shutil.which("dvisvgm"):
+        pytest.skip("pdflatex and dvisvgm are required")
+    home = tmp_path / "texmf"
+    (home / "tex" / "latex").mkdir(parents=True)
+    monkeypatch.setenv("TEXMFHOME", str(home))
+    compilations = _counted_compilations(monkeypatch)
+    # TeX records the files it read, not the ones it looked for and missed.
+    source = r"\IfFileExists{vxoptional.tex}{\input{vxoptional.tex}}{\def\mylabel{I}}"
+    source += r"\mylabel"
+    with vectex.render_cache(cache_dir=tmp_path / "cache"):
+        before = vectex.render(source)
+        assert vectex.render(source).to_svg() == before.to_svg()
+        assert len(compilations) == 1  # a personal tree no longer turns caching off
+        (home / "tex" / "latex" / "vxoptional.tex").write_text(r"\def\mylabel{WWWW}")
+        after = vectex.render(source)
+        assert after.width > before.width
+        with vectex.render_cache("off"):
+            assert after.to_svg() == vectex.render(source).to_svg()

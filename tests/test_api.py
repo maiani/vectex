@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import inspect
 import warnings
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -276,22 +277,30 @@ def test_render_many_uses_one_batch_invocation_and_derives_baseline(
     ]
 
 
-def test_disk_cache_detects_corruption_and_can_be_cleared(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, simple_svg: bytes
+def test_disk_cache_rebuilds_a_corrupt_record(
+    monkeypatch: pytest.MonkeyPatch, cache: Path, simple_svg: bytes
 ) -> None:
     compiler = BatchCompiler()
     converter = BatchConverter(simple_svg)
     monkeypatch.setattr("vectex.api.TeXCompiler", lambda _name: compiler)
     monkeypatch.setattr("vectex.api.converter_from_name", lambda _name: converter)
-    first = vectex.render("x", cache_dir=tmp_path)
-    second = vectex.render("x", cache_dir=tmp_path)
+    first = vectex.render("x")
+    second = vectex.render("x")
     assert first.to_svg() == second.to_svg()
     assert compiler.calls == 1
-    record = next((tmp_path / "vectex-v1").glob("*.json"))
+    record = next((cache / "vectex").glob("*.json"))
     record.write_text("partial", encoding="utf-8")
-    vectex.render("x", cache_dir=tmp_path)
+    assert vectex.render("x").to_svg() == first.to_svg()
     assert compiler.calls == 2
-    assert vectex.clear_cache(tmp_path) == 1
+    assert vectex.render("x").to_svg() == first.to_svg()
+    assert compiler.calls == 2
+
+
+@pytest.fixture
+def cache(tmp_path: Path) -> Iterator[Path]:
+    """Cache this test's renders under *tmp_path*."""
+    with vectex.render_cache(cache_dir=tmp_path):
+        yield tmp_path
 
 
 class IdentifiedCompiler(BatchCompiler):
@@ -362,26 +371,27 @@ def test_color_is_an_item_option_and_part_of_the_cache_key(
     monkeypatch.setattr(
         "vectex.api.converter_from_name", lambda _name: IdentifiedConverter(simple_svg)
     )
-    vectex.render("x", cache_dir=tmp_path)
-    blue = vectex.render("x", cache_dir=tmp_path, color="#1f5fa8")
+    with vectex.render_cache(cache_dir=tmp_path):
+        vectex.render("x")
+        blue = vectex.render("x", color="#1f5fa8")
     assert identified.calls == 2
     assert blue.to_lxml().get("color") == "#1f5fa8"
 
 
 def test_cache_records_track_the_toolchain(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, simple_svg: bytes
+    monkeypatch: pytest.MonkeyPatch, cache: Path, simple_svg: bytes
 ) -> None:
     compiler = IdentifiedCompiler()
     converter = IdentifiedConverter(simple_svg)
     monkeypatch.setattr("vectex.api.TeXCompiler", lambda _name: compiler)
     monkeypatch.setattr("vectex.api.converter_from_name", lambda _name: converter)
-    vectex.render("x", cache_dir=tmp_path)
-    vectex.render("x", cache_dir=tmp_path)
+    vectex.render("x")
+    vectex.render("x")
     assert compiler.calls == 1
     compiler.reported = "fake-tex-2"  # the installation changed under the cache
-    vectex.render("x", cache_dir=tmp_path)
+    vectex.render("x")
     assert compiler.calls == 2
-    assert len(list((tmp_path / "vectex-v1").glob("*.json"))) == 2
+    assert len(list((cache / "vectex").glob("*.json"))) == 2
 
 
 def test_cache_does_not_change_svg_ids_or_serialization(
@@ -392,13 +402,16 @@ def test_cache_does_not_change_svg_ids_or_serialization(
     monkeypatch.setattr("vectex.api.TeXCompiler", lambda _name: compiler)
     monkeypatch.setattr("vectex.api.converter_from_name", lambda _name: converter)
     expected = vectex.render("x").to_svg()
-    assert vectex.render("x", cache_dir=tmp_path).to_svg() == expected
-    assert vectex.render("x", cache_dir=tmp_path).to_svg() == expected
-    assert vectex.render("x", cache_dir=tmp_path, refresh=True).to_svg() == expected
-    compiler.reported = "fake-tex-2"
-    assert vectex.render("x", cache_dir=tmp_path).to_svg() == expected
-    monkeypatch.setenv("VECTEX_CACHE_DIR", str(tmp_path))
+    with vectex.render_cache(cache_dir=tmp_path):
+        assert vectex.render("x").to_svg() == expected
+        assert vectex.render("x").to_svg() == expected
+        with vectex.render_cache("refresh"):
+            assert vectex.render("x").to_svg() == expected
+        compiler.reported = "fake-tex-2"
+        assert vectex.render("x").to_svg() == expected
+    monkeypatch.setenv("SVG_CACHE_DIR", str(tmp_path))
     assert vectex.render("x").to_svg() == expected
+    assert compiler.calls == 4
 
 
 def test_custom_components_cache_by_identity(tmp_path, simple_svg) -> None:
@@ -406,48 +419,46 @@ def test_custom_components_cache_by_identity(tmp_path, simple_svg) -> None:
     converter = IdentifiedConverter(simple_svg)
     options = {"engine": compiler, "converter": converter}
     expected = vectex.render("x", **options).to_svg()
-    first = vectex.render("x", cache_dir=tmp_path, **options)
-    cached = vectex.render("x", cache_dir=tmp_path, **options)
-    assert compiler.calls == converter.calls == 2
-    assert first.to_svg() == cached.to_svg() == expected
-    # A fresh instance with the same implementation identity reuses the record.
-    fresh = IdentifiedCompiler()
-    vectex.render("x", engine=fresh, converter=converter, cache_dir=tmp_path)
-    assert fresh.calls == 0
-    compiler.reported = "fake-tex-2"
-    vectex.render("x", cache_dir=tmp_path, **options)
-    assert compiler.calls == 3
-    vectex.render("x", cache_dir=tmp_path, refresh=True, **options)
-    assert compiler.calls == 4
+    with vectex.render_cache(cache_dir=tmp_path):
+        first = vectex.render("x", **options)
+        cached = vectex.render("x", **options)
+        assert compiler.calls == converter.calls == 2
+        assert first.to_svg() == cached.to_svg() == expected
+        # A fresh instance with the same implementation identity reuses the record.
+        fresh = IdentifiedCompiler()
+        vectex.render("x", engine=fresh, converter=converter)
+        assert fresh.calls == 0
+        compiler.reported = "fake-tex-2"
+        vectex.render("x", **options)
+        assert compiler.calls == 3
+        with vectex.render_cache("refresh"):
+            vectex.render("x", **options)
+        assert compiler.calls == 4
 
 
 @pytest.mark.parametrize("kind", ["compiler", "converter"])
-def test_custom_cache_requires_identity_before_rendering(
-    tmp_path, simple_svg, kind
-) -> None:
+def test_opaque_components_render_without_caching(cache, simple_svg, kind) -> None:
     compiler = BatchCompiler() if kind == "compiler" else IdentifiedCompiler()
     converter = (
         BatchConverter(simple_svg)
         if kind == "converter"
         else IdentifiedConverter(simple_svg)
     )
-    with pytest.raises(vectex.ConfigurationError, match=r"identity\(\)"):
-        vectex.render("x", engine=compiler, converter=converter, cache_dir=tmp_path)
-    assert compiler.calls == converter.calls == 0
+    vectex.render("x", engine=compiler, converter=converter)
+    assert compiler.calls == converter.calls == 1
+    assert not list(cache.iterdir())
 
 
 @pytest.mark.parametrize("identity", [None, "", "  ", 1, {"version": "1"}])
-def test_custom_cache_rejects_invalid_identity(tmp_path, simple_svg, identity) -> None:
+def test_custom_cache_rejects_invalid_identity(cache, simple_svg, identity) -> None:
     compiler = IdentifiedCompiler(identity)
     converter = IdentifiedConverter(simple_svg)
     with pytest.raises(vectex.ConfigurationError, match="non-empty string"):
-        vectex.render("x", engine=compiler, converter=converter, cache_dir=tmp_path)
+        vectex.render("x", engine=compiler, converter=converter)
     assert compiler.calls == converter.calls == 0
 
 
-def test_custom_converter_identity_invalidates_batch_cache(
-    tmp_path, simple_svg
-) -> None:
+def test_custom_converter_identity_invalidates_batch_cache(cache, simple_svg) -> None:
     class VersionedConverter(IdentifiedConverter):
         reported = "svg-1"
 
@@ -456,7 +467,7 @@ def test_custom_converter_identity_invalidates_batch_cache(
 
     compiler = IdentifiedCompiler()
     converter = VersionedConverter(simple_svg)
-    options = {"engine": compiler, "converter": converter, "cache_dir": tmp_path}
+    options = {"engine": compiler, "converter": converter}
     first = vectex.render_many(["x", "y"], **options)
     second = vectex.render_many(["x", "y"], **options)
     assert compiler.calls == converter.calls == 1
@@ -467,32 +478,32 @@ def test_custom_converter_identity_invalidates_batch_cache(
 
 
 def test_named_builtin_and_custom_components_can_share_cache(
-    monkeypatch, tmp_path, simple_svg
+    monkeypatch, cache, simple_svg
 ) -> None:
     compiler = IdentifiedCompiler()
     converter = IdentifiedConverter(simple_svg)
     monkeypatch.setattr("vectex.api.TeXCompiler", lambda _name: compiler)
-    first = vectex.render("x", converter=converter, cache_dir=tmp_path)
-    second = vectex.render("x", converter=converter, cache_dir=tmp_path)
+    first = vectex.render("x", converter=converter)
+    second = vectex.render("x", converter=converter)
     assert first.to_svg() == second.to_svg()
     assert compiler.calls == converter.calls == 1
 
 
-def test_empty_render_warning_survives_cache_hits(tmp_path) -> None:
+def test_empty_render_warning_survives_cache_hits(cache) -> None:
     compiler = IdentifiedCompiler()
     converter = IdentifiedConverter(b'<svg viewBox="0 0 20 10"><defs/><g/></svg>')
     for _ in range(2):
         with pytest.warns(vectex.EmptyRenderWarning, match="no graphical elements"):
-            vectex.render("x", engine=compiler, converter=converter, cache_dir=tmp_path)
+            vectex.render("x", engine=compiler, converter=converter)
     assert compiler.calls == converter.calls == 1
 
 
 def test_empty_render_warnings_name_the_source_and_point_at_the_caller(
-    tmp_path,
+    cache,
 ) -> None:
     compiler = IdentifiedCompiler()
     converter = IdentifiedConverter(b'<svg viewBox="0 0 20 10"><g/></svg>')
-    options = {"engine": compiler, "converter": converter, "cache_dir": tmp_path}
+    options = {"engine": compiler, "converter": converter}
     with warnings.catch_warnings(record=True) as caught:
         # Python's default filter shows a warning once per message and line.
         warnings.simplefilter("default")
@@ -509,16 +520,17 @@ def test_empty_render_warnings_name_the_source_and_point_at_the_caller(
 
 
 def test_refresh_recompiles_and_replaces_the_record(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, simple_svg: bytes
+    monkeypatch: pytest.MonkeyPatch, cache: Path, simple_svg: bytes
 ) -> None:
     compiler = IdentifiedCompiler()
     converter = IdentifiedConverter(simple_svg)
     monkeypatch.setattr("vectex.api.TeXCompiler", lambda _name: compiler)
     monkeypatch.setattr("vectex.api.converter_from_name", lambda _name: converter)
-    vectex.render("x", cache_dir=tmp_path)
-    vectex.render("x", cache_dir=tmp_path, refresh=True)
+    vectex.render("x")
+    with vectex.render_cache("refresh"):
+        vectex.render("x")
     assert compiler.calls == 2
-    assert len(list((tmp_path / "vectex-v1").glob("*.json"))) == 1
+    assert len(list((cache / "vectex").glob("*.json"))) == 1
 
 
 def test_render_accepts_a_render_item(simple_svg: bytes) -> None:
@@ -576,9 +588,12 @@ def test_an_unwritable_cache_costs_only_its_records(tmp_path, simple_svg) -> Non
     blocked.write_text("not a directory")
     compiler = IdentifiedCompiler()
     converter = IdentifiedConverter(simple_svg)
-    with pytest.warns(vectex.CacheWarning, match="could not write its cache") as w:
+    with (
+        pytest.warns(vectex.CacheWarning, match="could not write its cache") as w,
+        vectex.render_cache(cache_dir=blocked),
+    ):
         fragments = vectex.render_many(
-            ["x", "y", "z"], engine=compiler, converter=converter, cache_dir=blocked
+            ["x", "y", "z"], engine=compiler, converter=converter
         )
     assert [f.source for f in fragments] == ["x", "y", "z"]
     assert len(w) == 1  # once per call, not once per record
@@ -586,7 +601,7 @@ def test_an_unwritable_cache_costs_only_its_records(tmp_path, simple_svg) -> Non
 
 
 def test_a_full_disk_is_named_in_the_cache_warning(
-    monkeypatch, tmp_path, simple_svg
+    monkeypatch, cache, simple_svg
 ) -> None:
     def full(*_args):
         raise OSError(28, "No space left on device")
@@ -595,24 +610,82 @@ def test_a_full_disk_is_named_in_the_cache_warning(
     options = {
         "engine": IdentifiedCompiler(),
         "converter": IdentifiedConverter(simple_svg),
-        "cache_dir": tmp_path,
     }
     with pytest.warns(vectex.CacheWarning, match="No space left on device"):
         fragment = vectex.render("x", **options)
     assert fragment.source == "x"
 
 
-def test_cache_dir_false_skips_the_environment_cache(
+def test_an_off_block_skips_the_environment_cache(
     monkeypatch, tmp_path, simple_svg
 ) -> None:
-    monkeypatch.setenv("VECTEX_CACHE_DIR", str(tmp_path))
-    options = {"engine": FakeCompiler(), "converter": FakeConverter(simple_svg)}
-    # Uncacheable on two counts, so this works only with the cache off.
-    fragment = vectex.render("x", cache_dir=False, unique_ids=True, **options)
-    assert fragment.source == "x"
-    assert not (tmp_path / "vectex-v1").exists()
-    assert vectex.clear_cache(False) == 0
-    with pytest.raises(vectex.ConfigurationError, match="disk caching"):
-        vectex.render("x", unique_ids=True, **options)  # the variable applies
-    with pytest.raises(vectex.ConfigurationError, match="cache_dir must be"):
-        vectex.render("x", cache_dir=True, **options)
+    monkeypatch.setenv("SVG_CACHE_DIR", str(tmp_path))
+    compiler = IdentifiedCompiler()
+    options = {"engine": compiler, "converter": IdentifiedConverter(simple_svg)}
+    with vectex.render_cache("off"):
+        vectex.render("x", **options)
+        vectex.render("x", **options)
+    assert compiler.calls == 2
+    assert not (tmp_path / "vectex").exists()
+    vectex.render("x", unique_ids=True, **options)  # random ids are never stored
+    assert not (tmp_path / "vectex").exists()
+    with pytest.raises(ValueError, match="unknown render cache mode"):
+        with vectex.render_cache("never"):  # ty: ignore[invalid-argument-type]
+            pass
+
+
+def test_scoped_cache_modes_restore_on_exit(tmp_path, simple_svg):
+    compiler = IdentifiedCompiler()
+    converter = IdentifiedConverter(simple_svg)
+
+    def label():
+        return vectex.render("x", engine=compiler, converter=converter).to_svg()
+
+    with vectex.render_cache(cache_dir=tmp_path):
+        expected = label()
+        assert label() == expected and compiler.calls == 1
+        with vectex.render_cache("refresh"):
+            assert label() == expected and compiler.calls == 2
+        with vectex.render_cache("off"):
+            assert label() == expected and compiler.calls == 3
+            with vectex.render_cache():  # inherits the directory, not the mode
+                assert label() == expected and compiler.calls == 3
+        assert label() == expected and compiler.calls == 3
+    assert label() == expected and compiler.calls == 4  # SVG_CACHE_DIR=off here
+    assert len(list((tmp_path / "vectex").glob("*.json"))) == 1
+
+
+def test_off_in_the_environment_holds_unless_a_block_names_a_folder(
+    tmp_path, monkeypatch, simple_svg
+):
+    from vectex import _cache_policy
+
+    monkeypatch.setattr(_cache_policy, "_platform_root", lambda: tmp_path / "platform")
+    compiler = IdentifiedCompiler()
+    options = {"engine": compiler, "converter": IdentifiedConverter(simple_svg)}
+    for mode in ("use", "refresh"):
+        with vectex.render_cache(mode):
+            vectex.render("x", **options)
+            vectex.render("x", **options)
+    assert compiler.calls == 4
+    assert not (tmp_path / "platform").exists()
+    with vectex.render_cache(cache_dir=tmp_path / "named"):
+        vectex.render("x", **options)
+        vectex.render("x", **options)
+    assert compiler.calls == 5
+
+
+def test_the_cache_is_on_by_default_in_the_platform_folder(
+    tmp_path, monkeypatch, simple_svg
+):
+    from vectex import _cache_policy
+
+    monkeypatch.setattr(_cache_policy, "_platform_root", lambda: tmp_path)
+    monkeypatch.delenv("SVG_CACHE_DIR")
+    compiler = IdentifiedCompiler()
+    options = {"engine": compiler, "converter": IdentifiedConverter(simple_svg)}
+    assert (
+        vectex.render("x", **options).to_svg() == vectex.render("x", **options).to_svg()
+    )
+    assert compiler.calls == 1
+    assert len(list((tmp_path / "vectex").glob("*.json"))) == 1
