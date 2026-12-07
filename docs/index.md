@@ -12,13 +12,12 @@ to applications that manage their own editing workflow.
 ## Related projects
 
 VecTeX is developed alongside [FigWorks](https://github.com/maiani/figworks),
-which composes multi-panel figures, and two other producers of editable SVG:
-[VecView](https://github.com/maiani/vecview) (layered 3D schematics) and
-[VecWire](https://github.com/maiani/vecwire) (circuit schematics). All four
-share one premise: figures generated from code, with stable ids and
-byte-identical output, that stay editable in Inkscape.
+which composes multi-panel figures, and
+[VecView](https://github.com/maiani/vecview), which draws layered 3D schematics.
+All three produce editable SVG with stable IDs and byte-identical output for
+fixed inputs and tools.
 
-VecTeX does not depend on any of them. A composition tool needs only
+VecTeX works independently of both projects. A composition tool needs only
 `VectexFragment.to_svg_document()`, so the integration costs no import in either
 direction, and VecTeX works the same against any destination that accepts SVG.
 

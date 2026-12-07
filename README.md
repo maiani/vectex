@@ -278,9 +278,9 @@ inspection.
 ## The suite
 
 [FigWorks](https://github.com/maiani/figworks) composes VecTeX equations
-with plots, [VecView](https://github.com/maiani/vecview) 3D scenes, and
-[VecWire](https://github.com/maiani/vecwire) circuit schematics. A FigWorks
-panel accepts a VecTeX fragment directly through `to_svg_document()`.
+and TikZ drawings with plots and [VecView](https://github.com/maiani/vecview)
+3D scenes. A FigWorks panel accepts a VecTeX fragment directly through
+`to_svg_document()`.
 
 ```python
 panel.add(frequency, id="transition-label", fit="none")
